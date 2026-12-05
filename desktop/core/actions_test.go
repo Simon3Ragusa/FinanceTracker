@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -199,6 +200,29 @@ func TestEditMovesMonth(t *testing.T) {
 	equal(t, "novembre", len(s.MonthTransactions(YearMonth{2026, 11})), 0)
 	oct := s.MonthTransactions(YearMonth{2026, 10})
 	equal(t, "ottobre", []any{oct[0].Ref, oct[0].Category, oct[0].Amount}, []any{"TG-1", "Cibo fuori", 15})
+}
+
+// A month left without transactions (wrong date, then deleted or moved) disappears from the list.
+func TestEmptiedMonthDisappears(t *testing.T) {
+	s := emptyService(t)
+	wrong := mov("2029-11-05", "Spesa", 10, "", SourceTelegram, "TG-1")
+	other := mov("2026-11-06", "Spesa", 5, "", SourceTelegram, "TG-2")
+	s.AddTransactions([]Transaction{wrong, other})
+	equal(t, "months before", s.AvailableMonths(), []YearMonth{{2029, 11}, {2026, 11}})
+	if err := s.DeleteTransaction(YearMonth{2029, 11}, "TG-1"); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "months after delete", s.AvailableMonths(), []YearMonth{{2026, 11}})
+	if _, err := os.Stat(MonthFile(s.OutputDir(), YearMonth{2029, 11})); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file of the empty month is still there: %v", err)
+	}
+
+	s.AddTransactions([]Transaction{wrong})
+	if err := s.EditTransaction(wrong, mov("2026-11-05", "Spesa", 10)); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "months after move", s.AvailableMonths(), []YearMonth{{2026, 11}})
+	equal(t, "november", len(s.MonthTransactions(YearMonth{2026, 11})), 2)
 }
 
 func TestDeletedFixedCostStaysCancelled(t *testing.T) {
