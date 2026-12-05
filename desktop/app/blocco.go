@@ -13,9 +13,11 @@ var ErrGiaAperto = errors.New("FinanceTracker è già aperto (nella finestra o n
 // bloccaDati prende un blocco esclusivo sulla cartella dei dati per tutta la vita del processo.
 // Il sistema lo rilascia da solo se il programma si chiude o si blocca, quindi non resta mai «appeso».
 func bloccaDati(home string) (*os.File, error) {
-	if err := os.MkdirAll(home, 0o755); err != nil {
+	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
+	// dati personali: leggibili solo dall'utente (anche le cartelle create dalle versioni precedenti)
+	os.Chmod(home, 0o700)
 	f, err := os.OpenFile(filepath.Join(home, ".in_uso"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
