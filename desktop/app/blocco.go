@@ -1,0 +1,28 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// ErrGiaAperto: un'altra copia di FinanceTracker (finestra o versione browser) usa già gli stessi dati.
+var ErrGiaAperto = errors.New("FinanceTracker è già aperto (nella finestra o nel browser): chiudi l'altra copia e riprova. " +
+	"Aperte insieme si sovrascriverebbero i dati a vicenda")
+
+// bloccaDati prende un blocco esclusivo sulla cartella dei dati per tutta la vita del processo.
+// Il sistema lo rilascia da solo se il programma si chiude o si blocca, quindi non resta mai «appeso».
+func bloccaDati(home string) (*os.File, error) {
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(home, ".in_uso"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := bloccaFile(f); err != nil {
+		f.Close()
+		return nil, ErrGiaAperto
+	}
+	return f, nil
+}

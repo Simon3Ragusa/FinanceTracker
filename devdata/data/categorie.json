@@ -1,0 +1,103 @@
+[
+  {
+    "nome": "Casa",
+    "tipo": "Spesa",
+    "alias": [
+      "affitto"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Bollette",
+    "tipo": "Spesa",
+    "alias": [
+      "bolletta",
+      "utenze"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Spesa",
+    "tipo": "Spesa",
+    "alias": [
+      "supermercato"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Cibo fuori",
+    "tipo": "Spesa",
+    "alias": [
+      "ristorante",
+      "cibo"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Trasporti/viaggi",
+    "tipo": "Spesa",
+    "alias": [
+      "trasporti",
+      "viaggi",
+      "viaggio"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Uscite/Svago",
+    "tipo": "Spesa",
+    "alias": [
+      "uscite",
+      "svago"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Sport",
+    "tipo": "Spesa",
+    "alias": [
+      "palestra"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Abbonamenti",
+    "tipo": "Spesa",
+    "alias": [],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Salute",
+    "tipo": "Spesa",
+    "alias": [
+      "farmacia"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Regali",
+    "tipo": "Spesa",
+    "alias": [],
+    "escludi_grafico": true
+  },
+  {
+    "nome": "Stipendio",
+    "tipo": "Guadagno",
+    "alias": [],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Bonifici",
+    "tipo": "Guadagno",
+    "alias": [
+      "bonifico"
+    ],
+    "escludi_grafico": false
+  },
+  {
+    "nome": "Spese non registrate",
+    "tipo": "Spesa",
+    "alias": [],
+    "escludi_grafico": false
+  }
+]

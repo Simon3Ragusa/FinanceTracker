@@ -1,0 +1,52 @@
+[
+  {
+    "descrizione": "Affitto",
+    "categoria": "Casa",
+    "importo": 520.0,
+    "giorno": 3,
+    "dal": "",
+    "al": "",
+    "attivo": true,
+    "id": "affitto0"
+  },
+  {
+    "descrizione": "Palestra",
+    "categoria": "Sport",
+    "importo": 39.0,
+    "giorno": 5,
+    "dal": "",
+    "al": "",
+    "attivo": true,
+    "id": "palestra"
+  },
+  {
+    "descrizione": "Netflix",
+    "categoria": "Abbonamenti",
+    "importo": 13.99,
+    "giorno": 15,
+    "dal": "",
+    "al": "",
+    "attivo": true,
+    "id": "netflix0"
+  },
+  {
+    "descrizione": "Telefono",
+    "categoria": "Bollette",
+    "importo": 9.99,
+    "giorno": 20,
+    "dal": "",
+    "al": "",
+    "attivo": true,
+    "id": "telefono"
+  },
+  {
+    "descrizione": "Luce e gas",
+    "categoria": "Bollette",
+    "importo": 68.0,
+    "giorno": 24,
+    "dal": "",
+    "al": "",
+    "attivo": true,
+    "id": "lucegas0"
+  }
+]
