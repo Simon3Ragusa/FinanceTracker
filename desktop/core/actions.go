@@ -1,0 +1,594 @@
+package core
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"FinanceTracker/i18n"
+)
+
+// Actions that change the data.
+
+// Telegram is the chat used as a "database" (implemented in the chat package, fake in the tests).
+type Telegram interface {
+	Download(minID int64) ([]RawMessage, error)
+	Mark(marks map[int64][2]string) (int, error) // msg_id -> (current text, mark)
+	Send(text string) error
+	LastID() (int64, error)
+}
+
+func (s *Service) forget(ym YearMonth) {
+	s.mu.Lock()
+	delete(s.cache, MonthFile(s.OutputDir(), ym))
+	s.mu.Unlock()
+}
+
+func (s *Service) write(ym YearMonth, txs []Transaction) error {
+	defer s.forget(ym)
+	return WriteMonth(MonthFile(s.OutputDir(), ym), ym, txs, s.Categories, time.Now())
+}
+
+// Log writes in the chat (in the background, in order) if enabled: a network error blocks nothing.
+func (s *Service) Log(text string) {
+	if !s.Settings.LogInChat || s.Telegram == nil {
+		return
+	}
+	s.logOnce.Do(func() {
+		s.logQ = make(chan string, 64)
+		go func() {
+			for t := range s.logQ {
+				if tg := s.Telegram; tg != nil {
+					_ = tg.Send(LogPrefix + " " + t)
+				}
+			}
+		}()
+	})
+	select {
+	case s.logQ <- text:
+	default: // queue full: a log is lost, not the data
+	}
+}
+
+func describe(m Transaction) string {
+	v := m.Signed()
+	sign := "+"
+	if v < 0 {
+		sign = "−"
+	}
+	out := i18n.T("log.tx", m.Category, sign+Euro(math.Abs(v), false), m.Date.Format("02/01/2006"))
+	if m.Note != "" {
+		out += " (" + m.Note + ")"
+	}
+	return out
+}
+
+// ------------------------------------------------------------------ fixed costs
+
+// DueFixedCosts: fixed costs to record in the given months (date reached and not already there).
+func DueFixedCosts(costs []FixedCost, months []YearMonth, existing map[YearMonth]map[string]bool,
+	categories []Category, today time.Time) []Transaction {
+	types := categoryTypes(categories)
+	months = slices.Clone(months)
+	sort.Slice(months, func(i, j int) bool { return months[i].Before(months[j]) })
+	months = slices.Compact(months)
+	var out []Transaction
+	for _, ym := range months {
+		for _, cf := range costs {
+			if !cf.AppliesTo(ym) {
+				continue
+			}
+			d := DayInMonth(ym, cf.Day)
+			ref := fmt.Sprintf("FIX-%s-%04d%02d", cf.ID, ym.Year, ym.Month)
+			if d.After(Day(today)) || existing[ym][ref] {
+				continue
+			}
+			out = append(out, Transaction{d, typeOf(types, cf.Category), cf.Category, cf.Amount, cf.Description,
+				SourceFixed, ref})
+		}
+	}
+	return out
+}
+
+func (s *Service) existingRefs(months []YearMonth) map[YearMonth]map[string]bool {
+	out := map[YearMonth]map[string]bool{}
+	for _, ym := range months {
+		r := map[string]bool{}
+		for _, m := range s.MonthTransactions(ym) {
+			r[m.Ref] = true
+		}
+		out[ym] = r
+	}
+	return out
+}
+
+// ------------------------------------------------------------------ additions
+
+// AddTransactions adds to the statements of their months, skipping the refs already there.
+func (s *Service) AddTransactions(txs []Transaction) ([]YearMonth, int, error) {
+	byMonth := map[YearMonth][]Transaction{}
+	var months []YearMonth
+	for _, m := range txs {
+		if _, ok := byMonth[m.Month()]; !ok {
+			months = append(months, m.Month())
+		}
+		byMonth[m.Month()] = append(byMonth[m.Month()], m)
+	}
+	sort.Slice(months, func(i, j int) bool { return months[i].Before(months[j]) })
+	added := 0
+	for _, ym := range months {
+		n, err := s.add(ym, byMonth[ym])
+		if err != nil {
+			return months, added, err
+		}
+		added += n
+	}
+	return months, added, nil
+}
+
+func (s *Service) add(ym YearMonth, txs []Transaction) (int, error) {
+	existing := s.MonthTransactions(ym)
+	refs := map[string]bool{}
+	for _, m := range existing {
+		if m.Ref != "" {
+			refs[m.Ref] = true
+		}
+	}
+	var todo []Transaction
+	for _, m := range txs {
+		if m.Ref == "" || !refs[m.Ref] {
+			todo = append(todo, m)
+		}
+	}
+	return len(todo), s.write(ym, append(existing, todo...))
+}
+
+func (s *Service) AddManual(m Transaction) (Transaction, error) {
+	if m.Ref == "" {
+		m.Ref = "MAN-" + time.Now().Format("20060102150405.000000")
+		m.Ref = strings.Replace(m.Ref, ".", "", 1)
+	}
+	if m.Source == "" {
+		m.Source = SourceManual
+	}
+	if _, err := s.add(m.Month(), []Transaction{m}); err != nil {
+		return m, err
+	}
+	s.Log(i18n.T("log.added_manual", describe(m)))
+	return m, nil
+}
+
+func (s *Service) AddFromBank(txs []Transaction) ([]YearMonth, int, error) {
+	months, n, err := s.AddTransactions(txs)
+	if err == nil {
+		lines := []string{i18n.T("log.added_bank")}
+		for _, m := range txs {
+			lines = append(lines, "• "+describe(m))
+		}
+		s.Log(strings.Join(lines, "\n"))
+	}
+	return months, n, err
+}
+
+// ------------------------------------------------------------------ changes
+
+// DeleteTransaction deletes a transaction; a fixed cost is set to zero and marked "cancelled"
+// (the row must stay, otherwise the next export would record it again).
+func (s *Service) DeleteTransaction(ym YearMonth, ref string) error {
+	txs := s.MonthTransactions(ym)
+	i := slices.IndexFunc(txs, func(m Transaction) bool { return m.Ref == ref })
+	if i < 0 {
+		return nil
+	}
+	log := i18n.T("log.deleted", describe(txs[i]))
+	if strings.HasPrefix(ref, "FIX-") {
+		txs[i].Amount = 0
+		txs[i].Note = strings.TrimSpace(txs[i].Note + " " + i18n.T("note.cancelled"))
+	} else {
+		txs = slices.Delete(txs, i, i+1)
+	}
+	if err := s.write(ym, txs); err != nil {
+		return err
+	}
+	s.Log(log)
+	return nil
+}
+
+// EditTransaction replaces `old` (month + ref) with `edited`, also moving it to another month.
+func (s *Service) EditTransaction(old, edited Transaction) error {
+	if strings.HasPrefix(old.Ref, "FIX-") && edited.Month() != old.Month() {
+		return i18n.Err("err.fixed_move")
+	}
+	edited.Ref = old.Ref
+	if edited.Source == "" {
+		edited.Source = old.Source
+	}
+	txs := s.MonthTransactions(old.Month())
+	i := slices.IndexFunc(txs, func(m Transaction) bool { return m.Ref == old.Ref })
+	if i < 0 {
+		return i18n.Err("err.tx_not_found")
+	}
+	old = txs[i]
+	if edited.Month() == old.Month() {
+		txs[i] = edited
+		if err := s.write(old.Month(), txs); err != nil {
+			return err
+		}
+	} else {
+		// destination month first: if it fails, the transaction stays where it was
+		if err := s.write(edited.Month(), append(s.MonthTransactions(edited.Month()), edited)); err != nil {
+			return err
+		}
+		if err := s.write(old.Month(), slices.Delete(txs, i, i+1)); err != nil {
+			return err
+		}
+	}
+	s.Log(i18n.T("log.edited", describe(old), describe(edited)))
+	return nil
+}
+
+// ApplyMonthFixedCosts records all the fixed costs of the month right away (even with a future date).
+func (s *Service) ApplyMonthFixedCosts(ym YearMonth) (int, error) {
+	due := DueFixedCosts(s.FixedCosts, []YearMonth{ym}, s.existingRefs([]YearMonth{ym}), s.Categories,
+		time.Date(9999, 12, 31, 0, 0, 0, 0, time.Local))
+	if len(due) == 0 {
+		return 0, nil
+	}
+	return s.add(ym, due)
+}
+
+// RewriteAll rewrites every statement (after changes to the categories); `rename`: old -> new.
+func (s *Service) RewriteAll(rename map[string]string) error {
+	types := categoryTypes(s.Categories)
+	for _, ym := range s.AvailableMonths() {
+		txs := s.MonthTransactions(ym)
+		for i := range txs {
+			if n, ok := rename[txs[i].Category]; ok {
+				txs[i].Category = n
+				if t, ok := types[n]; ok {
+					txs[i].Type = t
+				}
+			}
+		}
+		if err := s.write(ym, txs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ------------------------------------------------------------------ configuration
+
+func (s *Service) SaveSettings(n Settings) error {
+	if err := s.Store.SaveSettings(n); err != nil {
+		return err
+	}
+	s.Settings = n
+	return nil
+}
+
+func (s *Service) SaveFixedCosts(c []FixedCost) error {
+	for i := range c {
+		if c[i].ID == "" {
+			c[i].ID = NewID()
+		}
+	}
+	if err := s.Store.SaveFixedCosts(c); err != nil {
+		return err
+	}
+	s.FixedCosts = c
+	return nil
+}
+
+// applyRenames brings the new category names into fixed costs, budget and salary category.
+func (s *Service) applyRenames(rename map[string]string) error {
+	if len(rename) == 0 {
+		return nil
+	}
+	costs := slices.Clone(s.FixedCosts)
+	changed := false
+	for i := range costs {
+		if n, ok := rename[costs[i].Category]; ok {
+			costs[i].Category, changed = n, true
+		}
+	}
+	if changed {
+		if err := s.SaveFixedCosts(costs); err != nil {
+			return err
+		}
+	}
+	if b, err := s.Store.Budget(); err == nil {
+		updated, changed := OrderedMap{}, false
+		for _, k := range b.Categories.Keys {
+			name := k
+			if n, ok := rename[k]; ok {
+				name, changed = n, true
+			}
+			updated.Set(name, b.Categories.Values[k])
+		}
+		if changed {
+			b.Categories = updated
+			if err := s.Store.SaveBudget(b); err != nil {
+				return err
+			}
+		}
+	}
+	if n, ok := rename[s.Settings.SalaryCategory]; ok {
+		st := s.Settings
+		st.SalaryCategory = n
+		return s.SaveSettings(st)
+	}
+	return nil
+}
+
+// SaveCategories saves and, when needed (renames or type changes), rewrites the statements.
+func (s *Service) SaveCategories(c []Category, rename map[string]string) error {
+	old := categoryTypes(s.Categories)
+	if err := s.Store.SaveCategories(c); err != nil {
+		return err
+	}
+	s.Categories = c
+	if err := s.applyRenames(rename); err != nil {
+		return err
+	}
+	changed := len(rename) > 0 || len(old) != len(c)
+	for _, x := range c {
+		if t, ok := old[x.Name]; !ok || t != x.Type {
+			changed = true
+		}
+	}
+	if changed {
+		return s.RewriteAll(rename)
+	}
+	return nil
+}
+
+// ------------------------------------------------------------------ review
+
+func (s *Service) LastCheckpoint() *Checkpoint {
+	if cps := s.Checkpoints(); len(cps) > 0 {
+		return &cps[len(cps)-1]
+	}
+	return nil
+}
+
+// adjustmentCategory: the category for unrecorded expenses (or income), in whatever language it
+// was created; created in the current language on first use.
+func (s *Service) adjustmentCategory(typ string) (Category, error) {
+	for _, c := range s.Categories {
+		if c.Type == typ && IsAdjustmentCategory(c.Name) {
+			return c, nil
+		}
+	}
+	name := UnrecordedIncome()
+	if typ == Expense {
+		name = UnrecordedExpenses()
+	}
+	c := Category{Name: name, Type: typ, Aliases: []string{}}
+	s.Categories = append(s.Categories, c)
+	return c, s.Store.SaveCategories(s.Categories)
+}
+
+// CreateCheckpoint validates the situation at `when`; with `book` it records the difference between
+// actual and estimated balance as an unrecorded expense (or income).
+func (s *Service) CreateCheckpoint(when time.Time, actual float64, book bool, note string) (Checkpoint, error) {
+	when = when.Truncate(time.Minute)
+	start := s.ReviewStart()
+	if !when.After(start) {
+		return Checkpoint{}, i18n.Errorf("err.review_date", start.Format("02/01/2006 15:04"))
+	}
+	estimated, _ := s.EstimatedBalance(when)
+	txs := s.TransactionsBetween(start, when)
+	exp, inc := Totals(txs)
+	cp := Checkpoint{Date: ISOMinutes(when), ActualBalance: Round2(actual), EstimatedBalance: Round2(estimated),
+		Expenses: Round2(exp), Income: Round2(inc), NTransactions: len(txs), Note: strings.TrimSpace(note),
+		CreatedAt: ISOMinutes(time.Now()), ID: NewID()}
+	diff := Round2(cp.ActualBalance - cp.EstimatedBalance)
+	var cat Category
+	if book && diff != 0 {
+		typ := Income
+		if diff < 0 {
+			typ = Expense
+		}
+		var err error
+		if cat, err = s.adjustmentCategory(typ); err != nil {
+			return cp, err
+		}
+		tx := Transaction{when, cat.Type, cat.Name, math.Abs(diff), i18n.T("note.adjustment", when.Format("02/01/2006")),
+			SourceAdjustment, "ADJ-" + cp.ID}
+		if _, err := s.add(tx.Month(), []Transaction{tx}); err != nil {
+			return cp, err
+		}
+		cp.Adjustment, cp.AdjustmentRef = diff, tx.Ref
+	}
+	if err := s.Store.SaveCheckpoints(append(s.Checkpoints(), cp)); err != nil {
+		return cp, err
+	}
+	lines := []string{i18n.T("log.review", when.Format("02/01/2006 15:04")),
+		i18n.T("log.review_balances", euroLog(cp.ActualBalance), euroLog(cp.EstimatedBalance))}
+	if cp.Adjustment != 0 {
+		lines = append(lines, i18n.T("log.review_adjustment", cat.Name, euroLog(math.Abs(cp.Adjustment))))
+	}
+	s.Log(strings.Join(lines, "\n"))
+	return cp, nil
+}
+
+func (s *Service) DeleteCheckpoint(id string, deleteAdjustment bool) error {
+	cps := s.Checkpoints()
+	i := slices.IndexFunc(cps, func(c Checkpoint) bool { return c.ID == id })
+	if i < 0 {
+		return nil
+	}
+	if cp := cps[i]; deleteAdjustment && cp.AdjustmentRef != "" {
+		if d, err := ParseISO(cp.Date); err == nil {
+			if err := s.DeleteTransaction(ymOf(d), cp.AdjustmentRef); err != nil {
+				return err
+			}
+		}
+	}
+	return s.Store.SaveCheckpoints(slices.Delete(cps, i, i+1))
+}
+
+// ------------------------------------------------------------------ export from Telegram
+
+type ExportPreview struct {
+	Bookmark       Bookmark
+	Last           Bookmark // becomes the new bookmark
+	FromStart      bool
+	Valid          []ParsedMessage
+	ToMap          []ParsedMessage // unknown category
+	Invalid        []ParsedMessage
+	AlreadyPresent int
+	FixedCosts     []Transaction
+}
+
+func (a *ExportPreview) Empty() bool {
+	return len(a.Valid) == 0 && len(a.ToMap) == 0 && len(a.FixedCosts) == 0
+}
+
+type ExportResult struct {
+	Months  []YearMonth
+	Added   int
+	Marked  int
+	Warning string // non-blocking problem
+}
+
+func tgRef(id int64) string { return fmt.Sprintf("TG-%d", id) }
+
+var ErrTelegramNotConfigured = i18n.Err("err.telegram_not_configured")
+
+// PrepareExport downloads the messages (new ones, or all of them if fromStart) and prepares the
+// preview, without writing anything.
+func (s *Service) PrepareExport(fromStart bool) (*ExportPreview, error) {
+	if s.Telegram == nil {
+		return nil, ErrTelegramNotConfigured
+	}
+	bm, _ := s.Store.Bookmark(s.Settings)
+	min := bm.MsgID
+	if fromStart {
+		min = 0
+	}
+	raw, err := s.Telegram.Download(min)
+	if err != nil {
+		return nil, err
+	}
+	pv := &ExportPreview{Bookmark: bm, Last: bm, FromStart: fromStart}
+	for _, m := range raw {
+		if m.ID > pv.Last.MsgID {
+			pv.Last = Bookmark{MsgID: m.ID, MessageDate: ISOMinutes(m.Date)}
+		}
+	}
+	today := s.Today()
+	months := []YearMonth{ymOf(today)}
+	var parsed []ParsedMessage
+	for _, m := range raw {
+		if strings.TrimSpace(m.Text) == "" || strings.HasPrefix(m.Text, LogPrefix) || strings.HasPrefix(m.Text, CmdPrefix) {
+			continue
+		}
+		p := ParseMessage(m.ID, m.Date, m.Text, s.Categories)
+		parsed = append(parsed, p)
+		if !slices.Contains(months, ymOf(p.Date)) {
+			months = append(months, ymOf(p.Date))
+		}
+	}
+	existing := s.existingRefs(months)
+	known := map[string]bool{}
+	for _, r := range existing {
+		for k := range r {
+			known[k] = true
+		}
+	}
+	if fromStart { // an edited transaction may have been moved to another month
+		for _, r := range s.existingRefs(s.AvailableMonths()) {
+			for k := range r {
+				known[k] = true
+			}
+		}
+	}
+	for _, p := range parsed {
+		switch {
+		case known[tgRef(p.MsgID)]:
+			pv.AlreadyPresent++
+		case fromStart && p.MsgID <= bm.MsgID && (p.Error != "" || p.Category == nil):
+			pv.AlreadyPresent++ // already reviewed and rejected: not proposed again
+		case p.Error != "":
+			pv.Invalid = append(pv.Invalid, p)
+		case p.Category == nil:
+			pv.ToMap = append(pv.ToMap, p)
+		default:
+			pv.Valid = append(pv.Valid, p)
+		}
+	}
+	pv.FixedCosts = DueFixedCosts(s.FixedCosts, months, existing, s.Categories, today)
+	return pv, nil
+}
+
+// ConfirmExport saves the transactions, then moves the bookmark forward and (if enabled) marks the
+// messages in the chat. `mapping`: msg_id -> category for the messages to map (unmapped ones are rejected).
+func (s *Service) ConfirmExport(pv *ExportPreview, mapping map[int64]string) (ExportResult, error) {
+	byName := map[string]Category{}
+	for _, c := range s.Categories {
+		byName[c.Name] = c
+	}
+	var txs []Transaction
+	marks := map[int64][2]string{}
+	for _, p := range append(append([]ParsedMessage(nil), pv.Valid...), pv.ToMap...) {
+		var cat *Category
+		if p.Category != nil {
+			cat = p.Category
+		} else if c, ok := byName[mapping[p.MsgID]]; ok {
+			cat = &c
+		}
+		if cat != nil {
+			txs = append(txs, Transaction{p.Date, cat.Type, cat.Name, p.Amount, p.Note, SourceTelegram, tgRef(p.MsgID)})
+			marks[p.MsgID] = [2]string{p.Text, MarkExported}
+		} else {
+			marks[p.MsgID] = [2]string{p.Text, MarkRejected}
+		}
+	}
+	for _, p := range pv.Invalid {
+		marks[p.MsgID] = [2]string{p.Text, MarkRejected}
+	}
+	txs = append(txs, pv.FixedCosts...)
+
+	months, added, err := s.AddTransactions(txs)
+	if err != nil {
+		return ExportResult{Months: months, Added: added}, err
+	}
+	// the bookmark moves forward only after every file has been written
+	if pv.Last.MsgID > pv.Bookmark.MsgID {
+		pv.Last.ExportedAt = ISOMinutes(time.Now())
+		if err := s.Store.SaveBookmark(s.Settings, pv.Last); err != nil {
+			return ExportResult{Months: months, Added: added}, err
+		}
+	}
+	res := ExportResult{Months: months, Added: added}
+	if s.Settings.MarkExported && len(marks) > 0 && s.Telegram != nil {
+		n, err := s.Telegram.Mark(marks)
+		res.Marked = n
+		if err != nil {
+			res.Warning = i18n.T("warn.mark_failed", err.Error())
+		}
+	}
+	rejected := 0
+	for _, sg := range marks {
+		if sg[1] == MarkRejected {
+			rejected++
+		}
+	}
+	kind := "log.export"
+	if pv.FromStart {
+		kind = "log.reimport"
+	}
+	lines := []string{i18n.T(kind, time.Now().Format("02/01/2006 15:04")),
+		i18n.T("log.read", len(marks)),
+		i18n.T("log.saved", len(marks)-rejected, rejected)}
+	if len(pv.FixedCosts) > 0 {
+		lines = append(lines, i18n.T("log.fixed", len(pv.FixedCosts)))
+	}
+	s.Log(strings.Join(lines, "\n"))
+	return res, nil
+}

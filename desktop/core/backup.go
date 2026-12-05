@@ -10,36 +10,36 @@ import (
 	"time"
 )
 
-// Backup giornaliero (vedi archivio.py): a ogni avvio, al massimo uno al giorno, uno zip di data/*.json
-// ed estratti in HOME/backup, tenendo gli ultimi BackupDaTenere. La sessione Telegram non va mai nei backup.
+// Daily backup: at every start, at most one a day, a zip of data/*.json and the statements in
+// HOME/backup, keeping the last BackupsToKeep. The Telegram session never goes into the backups.
 
-const BackupDaTenere = 14
+const BackupsToKeep = 14
 
-func (a *Archivio) BackupDir() string { return filepath.Join(a.Home, "backup") }
+func (a *Store) BackupDir() string { return filepath.Join(a.Home, "backup") }
 
-// BackupGiornaliero ritorna il percorso dello zip creato ("" se quello di oggi c'è già o non c'è nulla).
-func (a *Archivio) BackupGiornaliero(s Settings, oggi time.Time) (string, error) {
+// DailyBackup returns the path of the zip created ("" if today's is already there or there is nothing to save).
+func (a *Store) DailyBackup(s Settings, today time.Time) (string, error) {
 	dir := a.BackupDir()
-	dest := filepath.Join(dir, "backup_"+oggi.Format("2006-01-02")+".zip")
+	dest := filepath.Join(dir, "backup_"+today.Format("2006-01-02")+".zip")
 	if _, err := os.Stat(dest); err == nil {
 		return "", nil
 	}
-	type voce struct{ path, nome string }
-	var file []voce
+	type entry struct{ path, name string }
+	var files []entry
 	js, _ := filepath.Glob(filepath.Join(a.DataDir(), "*.json"))
 	sort.Strings(js)
 	for _, p := range js {
-		file = append(file, voce{p, "data/" + filepath.Base(p)})
+		files = append(files, entry{p, "data/" + filepath.Base(p)})
 	}
-	xl, _ := filepath.Glob(filepath.Join(a.Risolvi(s.OutputDir), "*.xlsx"))
+	xl, _ := filepath.Glob(filepath.Join(a.Resolve(s.OutputDir), "*.xlsx"))
 	sort.Strings(xl)
 	for _, p := range xl {
 		n := filepath.Base(p)
 		if !strings.HasPrefix(n, "~$") && !strings.HasSuffix(n, ".tmp.xlsx") {
-			file = append(file, voce{p, "Estratti/" + n})
+			files = append(files, entry{p, "Estratti/" + n})
 		}
 	}
-	if len(file) == 0 {
+	if len(files) == 0 {
 		return "", nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -51,12 +51,12 @@ func (a *Archivio) BackupGiornaliero(s Settings, oggi time.Time) (string, error)
 		return "", err
 	}
 	z := zip.NewWriter(out)
-	for _, v := range file {
+	for _, v := range files {
 		in, err := os.Open(v.path)
 		if err != nil {
-			continue // es. file bloccato: meglio un backup parziale che nessuno
+			continue // e.g. a locked file: better a partial backup than none
 		}
-		w, err := z.Create(v.nome)
+		w, err := z.Create(v.name)
 		if err == nil {
 			_, err = io.Copy(w, in)
 		}
@@ -77,11 +77,11 @@ func (a *Archivio) BackupGiornaliero(s Settings, oggi time.Time) (string, error)
 	if err := os.Rename(tmp, dest); err != nil {
 		return "", err
 	}
-	vecchi, _ := filepath.Glob(filepath.Join(dir, "backup_*.zip"))
-	sort.Strings(vecchi)
-	for len(vecchi) > BackupDaTenere {
-		os.Remove(vecchi[0])
-		vecchi = vecchi[1:]
+	old, _ := filepath.Glob(filepath.Join(dir, "backup_*.zip"))
+	sort.Strings(old)
+	for len(old) > BackupsToKeep {
+		os.Remove(old[0])
+		old = old[1:]
 	}
 	return dest, nil
 }

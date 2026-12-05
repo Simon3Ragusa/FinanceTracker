@@ -1,8 +1,7 @@
-// Package app espone all'interfaccia (finestra Wails o server web locale) dati e azioni di core.
+// Package app exposes the data and actions of core to the interface (Wails window or local web server).
 package app
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -16,79 +15,84 @@ import (
 
 	"FinanceTracker/chat"
 	"FinanceTracker/core"
+	"FinanceTracker/i18n"
 )
 
-// Interfaccia: ciò che dipende da come l'app è mostrata (finestra nativa o browser).
-type Interfaccia interface {
-	// ScegliCartella apre la finestra di sistema per scegliere una cartella ("" se annullato).
-	ScegliCartella(titolo, iniziale string) (string, error)
-	// Emetti manda un evento al frontend (es. esito delle automazioni in chat).
-	Emetti(evento string, dati any)
-	// Esci chiude il programma (dopo un aggiornamento, per riaprire la versione nuova).
-	Esci()
+// UI: what depends on how the app is shown (native window or browser).
+type UI interface {
+	// ChooseFolder opens the system dialog to choose a folder ("" if cancelled).
+	ChooseFolder(title, initial string) (string, error)
+	// Emit sends an event to the frontend (e.g. the result of the chat automations).
+	Emit(event string, data any)
+	// Quit closes the program (after an update, to open the new version).
+	Quit()
 }
 
-// ErrNonDisponibile: azione che richiede la finestra nativa (nel browser non c'è).
-var ErrNonDisponibile = errors.New("non disponibile nella versione web")
+// ErrNotAvailable: an action that needs the native window (the browser does not have it).
+var ErrNotAvailable = i18n.Err("app.not_available")
 
-// App: ogni metodo esportato è chiamabile dal frontend.
-// Ogni metodo che modifica i file tiene il lock: le scritture non si sovrappongono mai.
+// App: every exported method can be called by the frontend.
+// Every method that changes the files holds the lock: writes never overlap.
 type App struct {
-	ui     Interfaccia
-	blocco *os.File
+	ui   UI
+	lock *os.File
 
-	mu     sync.Mutex
-	svc    *core.Servizio
-	tg     *chat.Client
-	err    error
-	primo  bool
-	ant    *core.AnteprimaExport
-	banca  *core.Tabella
-	conf   *core.EsitoConfronto
-	autoMu sync.Mutex
+	mu       sync.Mutex
+	svc      *core.Service
+	tg       *chat.Client
+	err      error
+	firstRun bool
+	preview  *core.ExportPreview
+	bank     *core.BankTable
+	cmp      *core.BankComparison
+	autoMu   sync.Mutex
 }
 
-func Nuova(ui Interfaccia) *App { return &App{ui: ui} }
+func New(ui UI) *App { return &App{ui: ui} }
 
-// Avvia legge i dati e fa partire backup e automazioni (funzione, non metodo: non va esposta al frontend).
-func Avvia(a *App) {
-	pulisciVecchio()
-	// finestra e versione browser usano gli stessi dati: una sola copia aperta alla volta
-	if a.blocco, a.err = bloccaDati(core.HomeDir()); a.err != nil {
+// Start reads the data and starts backup and automations (a function, not a method: it must not be
+// exposed to the frontend).
+func Start(a *App) {
+	cleanOld()
+	// window and browser version use the same data: only one copy open at a time
+	if a.lock, a.err = lockData(core.HomeDir()); a.err != nil {
 		return
 	}
-	arch := core.NuovoArchivio(core.HomeDir())
-	a.primo = arch.PrimoAvvio()
-	a.svc, a.err = core.NuovoServizio(arch)
+	store := core.NewStore(core.HomeDir())
+	a.firstRun = store.FirstRun()
+	if s, err := store.Settings(); err == nil && s.Language != "" {
+		i18n.Set(s.Language)
+	}
+	a.svc, a.err = core.NewService(store)
 	if a.err != nil {
 		return
 	}
-	a.tg = chat.Nuovo(arch.Home, a.svc.Settings)
-	if a.tg.Configurato() {
+	a.tg = chat.New(store.Home, a.svc.Settings)
+	if a.tg.Configured() {
 		a.svc.Telegram = a.tg
 	}
-	if !a.primo {
-		go arch.BackupGiornaliero(a.svc.Settings, time.Now())
+	if !a.firstRun {
+		go store.DailyBackup(a.svc.Settings, time.Now())
 	}
-	go a.cicloAutomazioni()
+	go a.automationsLoop()
 }
 
-// Errore: il problema all'avvio, se c'è (es. ErrGiaAperto).
-func Errore(a *App) error { return a.err }
+// StartError: the problem at start, if any (e.g. ErrAlreadyOpen).
+func StartError(a *App) error { return a.err }
 
-// Chiudi chiude il collegamento con Telegram e libera i dati.
-func Chiudi(a *App) {
-	if a.blocco != nil {
-		defer a.blocco.Close()
-		a.blocco = nil
+// Close closes the connection with Telegram and releases the data.
+func Close(a *App) {
+	if a.lock != nil {
+		defer a.lock.Close()
+		a.lock = nil
 	}
 	if a.tg != nil {
-		a.tg.Chiudi()
+		a.tg.Close()
 	}
 }
 
-// blocca: lock + controllo dell'errore di avvio.
-func (a *App) blocca() (func(), error) {
+// acquire: lock + check of the start error.
+func (a *App) acquire() (func(), error) {
 	a.mu.Lock()
 	if a.err != nil {
 		a.mu.Unlock()
@@ -97,765 +101,802 @@ func (a *App) blocca() (func(), error) {
 	return a.mu.Unlock, nil
 }
 
-// ------------------------------------------------------------------ lettura
+// ------------------------------------------------------------------ reading
 
 type Info struct {
-	Cartella   string `json:"cartella"`
-	Estratti   string `json:"estratti"`
-	PrimoAvvio bool   `json:"primo_avvio"`
-	Versione   string `json:"versione"`
+	DataDir       string `json:"data_dir"`
+	StatementsDir string `json:"statements_dir"`
+	FirstRun      bool   `json:"first_run"`
+	Version       string `json:"version"`
+	Language      string `json:"language"` // "" = not chosen yet (the interface uses the system's)
 }
 
 func (a *App) Info() Info {
-	i := Info{Cartella: core.HomeDir(), PrimoAvvio: a.primo, Versione: Versione}
+	i := Info{DataDir: core.HomeDir(), FirstRun: a.firstRun, Version: Version}
 	if a.svc != nil {
-		i.Estratti = a.svc.OutputDir()
+		i.StatementsDir = a.svc.OutputDir()
+		i.Language = a.svc.Settings.Language
 	}
 	return i
 }
 
-// Dati: tutto ciò che l'interfaccia mostra, ricalcolato dai file (Excel e JSON).
-func (a *App) Dati() (*core.Dati, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// Data: everything the interface shows, computed again from the files (Excel and JSON).
+func (a *App) Data() (*core.Data, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	if err := a.svc.Ricarica(); err != nil {
+	lang := a.svc.Settings.Language
+	if err := a.svc.Reload(); err != nil {
 		return nil, err
 	}
-	return a.svc.Fotografia()
+	if a.firstRun { // chosen in the setup, saved at its end
+		a.svc.Settings.Language = lang
+	}
+	return a.svc.Snapshot()
 }
 
-// SaldoAl: saldo stimato a un istante ("YYYY-MM-DDTHH:MM"), per la finestra di revisione.
-func (a *App) SaldoAl(quando string) (*float64, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// SetLanguage changes the language of the app ("it" or "en"): texts in the chat, Excel files and
+// messages from the backend. During the first setup the proposed categories follow it too.
+func (a *App) SetLanguage(lang string) error {
+	release, err := a.acquire()
+	defer release()
+	if err != nil {
+		return err
+	}
+	lang = i18n.Normalize(lang)
+	i18n.Set(lang)
+	if a.firstRun {
+		// nothing is saved before the end of the setup: the defaults are simply loaded again
+		if err := a.svc.Reload(); err != nil {
+			return err
+		}
+		a.svc.Settings.Language = lang
+		return nil
+	}
+	s := a.svc.Settings
+	s.Language = lang
+	return a.svc.SaveSettings(s)
+}
+
+// BalanceAt: estimated balance at an instant ("YYYY-MM-DDTHH:MM"), for the review dialog.
+func (a *App) BalanceAt(when string) (*float64, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	t, err := core.ParseISO(quando)
+	t, err := core.ParseISO(when)
 	if err != nil {
 		return nil, err
 	}
-	v, ok := a.svc.SaldoStimato(t)
+	v, ok := a.svc.EstimatedBalance(t)
 	if !ok {
 		return nil, nil
 	}
-	v = core.Arrotonda(v)
+	v = core.Round2(v)
 	return &v, nil
 }
 
-// MedieBudget: spesa media per voce negli ultimi 3 mesi chiusi (riferimento per impostare il budget).
-func (a *App) MedieBudget() (map[string]any, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+type BudgetAverages struct {
+	Averages map[string]float64 `json:"averages"`
+	Months   int                `json:"months"`
+}
+
+// BudgetAverages: average spending per line in the last 3 closed months (a reference to set the budget).
+func (a *App) BudgetAverages() (*BudgetAverages, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	oggi := time.Now()
-	corrente := core.AnnoMese{Anno: oggi.Year(), Mese: int(oggi.Month())}
-	var chiusi []core.AnnoMese
-	for _, am := range a.svc.MesiDisponibili() {
-		if am.Prima(corrente) && len(chiusi) < 3 {
-			chiusi = append(chiusi, am)
+	today := time.Now()
+	current := core.YearMonth{Year: today.Year(), Month: int(today.Month())}
+	var closed []core.YearMonth
+	for _, ym := range a.svc.AvailableMonths() {
+		if ym.Before(current) && len(closed) < 3 {
+			closed = append(closed, ym)
 		}
 	}
-	medie := map[string]float64{}
-	for _, am := range chiusi {
-		for _, m := range a.svc.MovimentiMese(am) {
-			if m.Tipo == core.Spesa {
-				medie[m.Categoria] += m.Importo / float64(len(chiusi))
-				medie[core.TotaleSpese] += m.Importo / float64(len(chiusi))
+	avg := map[string]float64{}
+	for _, ym := range closed {
+		for _, m := range a.svc.MonthTransactions(ym) {
+			if m.Type == core.Expense {
+				avg[m.Category] += m.Amount / float64(len(closed))
+				avg[core.TotalExpensesKey] += m.Amount / float64(len(closed))
 			}
 		}
 	}
-	for k, v := range medie {
-		medie[k] = core.Arrotonda(v)
+	for k, v := range avg {
+		avg[k] = core.Round2(v)
 	}
-	return map[string]any{"medie": medie, "mesi": len(chiusi)}, nil
+	return &BudgetAverages{avg, len(closed)}, nil
 }
 
-// ------------------------------------------------------------------ movimenti
+// ------------------------------------------------------------------ transactions
 
-type MovimentoIn struct {
-	Data      string  `json:"data"` // "YYYY-MM-DDTHH:MM"
-	Categoria string  `json:"categoria"`
-	Importo   float64 `json:"importo"`
-	Note      string  `json:"note"`
+type TransactionIn struct {
+	Date     string  `json:"date"` // "YYYY-MM-DDTHH:MM"
+	Category string  `json:"category"`
+	Amount   float64 `json:"amount"`
+	Note     string  `json:"note"`
 }
 
-func (a *App) movimento(m MovimentoIn) (core.Movimento, error) {
-	t, err := core.ParseISO(m.Data)
+func (a *App) transaction(m TransactionIn) (core.Transaction, error) {
+	t, err := core.ParseISO(m.Date)
 	if err != nil {
-		return core.Movimento{}, err
+		return core.Transaction{}, err
 	}
-	if m.Categoria == "" {
-		return core.Movimento{}, errors.New("scegli una categoria")
+	if m.Category == "" {
+		return core.Transaction{}, i18n.Err("app.choose_category")
 	}
-	if !(m.Importo > 0) || math.IsInf(m.Importo, 0) {
-		return core.Movimento{}, errors.New("l'importo deve essere maggiore di zero")
+	if !(m.Amount > 0) || math.IsInf(m.Amount, 0) {
+		return core.Transaction{}, i18n.Err("app.amount_positive")
 	}
-	tipo := core.Spesa
-	for _, c := range a.svc.Categorie {
-		if c.Nome == m.Categoria {
-			tipo = c.Tipo
+	typ := core.Expense
+	for _, c := range a.svc.Categories {
+		if c.Name == m.Category {
+			typ = c.Type
 		}
 	}
-	return core.Movimento{Data: t, Tipo: tipo, Categoria: m.Categoria, Importo: core.Arrotonda(m.Importo),
-		Note: strings.TrimSpace(m.Note), Fonte: core.FonteManuale}, nil
+	return core.Transaction{Date: t, Type: typ, Category: m.Category, Amount: core.Round2(m.Amount),
+		Note: strings.TrimSpace(m.Note), Source: core.SourceManual}, nil
 }
 
-func meseDa(chiave string) (core.AnnoMese, error) {
-	var am core.AnnoMese
-	if _, err := fmt.Sscanf(chiave, "%d-%d", &am.Anno, &am.Mese); err != nil || am.Mese < 1 || am.Mese > 12 {
-		return am, fmt.Errorf("mese non valido: %q", chiave)
+func parseMonth(key string) (core.YearMonth, error) {
+	var ym core.YearMonth
+	if _, err := fmt.Sscanf(key, "%d-%d", &ym.Year, &ym.Month); err != nil || ym.Month < 1 || ym.Month > 12 {
+		return ym, i18n.Errorf("app.bad_month", key)
 	}
-	return am, nil
+	return ym, nil
 }
 
-func (a *App) AggiungiMovimento(in MovimentoIn) (string, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) AddTransaction(in TransactionIn) (string, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return "", err
 	}
-	m, err := a.movimento(in)
+	m, err := a.transaction(in)
 	if err != nil {
 		return "", err
 	}
-	if _, err := a.svc.AggiungiManuale(m); err != nil {
+	if _, err := a.svc.AddManual(m); err != nil {
 		return "", err
 	}
-	a.dopoModifica()
-	return m.Mese().Chiave(), nil
+	a.afterChange()
+	return m.Month().Key(), nil
 }
 
-func (a *App) ModificaMovimento(mese, rif string, in MovimentoIn) (string, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) EditTransaction(month, ref string, in TransactionIn) (string, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return "", err
 	}
-	am, err := meseDa(mese)
+	ym, err := parseMonth(month)
 	if err != nil {
 		return "", err
 	}
-	nuovo, err := a.movimento(in)
+	edited, err := a.transaction(in)
 	if err != nil {
 		return "", err
 	}
-	vecchio := core.Movimento{Rif: rif, Data: core.GiornoNelMese(am, 1)}
-	for _, m := range a.svc.MovimentiMese(am) {
-		if m.Rif == rif {
-			vecchio = m
+	old := core.Transaction{Ref: ref, Date: core.DayInMonth(ym, 1)}
+	for _, m := range a.svc.MonthTransactions(ym) {
+		if m.Ref == ref {
+			old = m
 		}
 	}
-	nuovo.Fonte = vecchio.Fonte
-	if err := a.svc.ModificaMovimento(vecchio, nuovo); err != nil {
+	edited.Source = old.Source
+	if err := a.svc.EditTransaction(old, edited); err != nil {
 		return "", err
 	}
-	a.dopoModifica()
-	return nuovo.Mese().Chiave(), nil
+	a.afterChange()
+	return edited.Month().Key(), nil
 }
 
-func (a *App) EliminaMovimento(mese, rif string) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) DeleteTransaction(month, ref string) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	am, err := meseDa(mese)
+	ym, err := parseMonth(month)
 	if err != nil {
 		return err
 	}
-	if err := a.svc.EliminaMovimento(am, rif); err != nil {
+	if err := a.svc.DeleteTransaction(ym, ref); err != nil {
 		return err
 	}
-	a.dopoModifica()
+	a.afterChange()
 	return nil
 }
 
-func (a *App) ApplicaCostiFissi(mese string) (int, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) ApplyFixedCosts(month string) (int, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return 0, err
 	}
-	am, err := meseDa(mese)
+	ym, err := parseMonth(month)
 	if err != nil {
 		return 0, err
 	}
-	n, err := a.svc.ApplicaCostiFissiMese(am)
+	n, err := a.svc.ApplyMonthFixedCosts(ym)
 	if err == nil && n > 0 {
-		a.dopoModifica()
+		a.afterChange()
 	}
 	return n, err
 }
 
-// ------------------------------------------------------------------ revisione
+// ------------------------------------------------------------------ review
 
-func (a *App) CreaCheckpoint(quando string, saldoReale float64, contabilizza bool, note string) (core.Checkpoint, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) CreateCheckpoint(when string, actual float64, book bool, note string) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
-		return core.Checkpoint{}, err
+		return err
 	}
-	t, err := core.ParseISO(quando)
+	t, err := core.ParseISO(when)
 	if err != nil {
-		return core.Checkpoint{}, err
+		return err
 	}
 	if t.After(time.Now()) {
-		return core.Checkpoint{}, errors.New("la revisione non può essere nel futuro")
+		return i18n.Err("app.review_future")
 	}
-	cp, err := a.svc.CreaCheckpoint(t, saldoReale, contabilizza, note)
-	if err == nil {
-		a.dopoModifica()
-	}
-	return cp, err
-}
-
-func (a *App) EliminaCheckpoint(id string, eliminaRettifica bool) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
-	if err != nil {
+	if _, err := a.svc.CreateCheckpoint(t, actual, book, note); err != nil {
 		return err
 	}
-	if err := a.svc.EliminaCheckpoint(id, eliminaRettifica); err != nil {
-		return err
-	}
-	a.dopoModifica()
+	a.afterChange()
 	return nil
 }
 
-// ------------------------------------------------------------------ configurazione
-
-func (a *App) SalvaBudget(b core.Budget) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) DeleteCheckpoint(id string, deleteAdjustment bool) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	if err := a.svc.Archivio.SalvaBudget(b); err != nil {
+	if err := a.svc.DeleteCheckpoint(id, deleteAdjustment); err != nil {
 		return err
 	}
-	a.dopoModifica()
+	a.afterChange()
 	return nil
 }
 
-func (a *App) SalvaCategorie(c []core.Categoria, rinomina map[string]string) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// ------------------------------------------------------------------ configuration
+
+func (a *App) SaveBudget(b core.BudgetJSON) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	visti := map[string]bool{}
+	if err := a.svc.Store.SaveBudget(core.Budget(b)); err != nil {
+		return err
+	}
+	a.afterChange()
+	return nil
+}
+
+func (a *App) SaveCategories(in []core.CategoryJSON, rename map[string]string) error {
+	c := core.CategoriesFromJSON(in)
+	release, err := a.acquire()
+	defer release()
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
 	for i := range c {
-		c[i].Nome = strings.TrimSpace(c[i].Nome)
-		if c[i].Nome == "" {
-			return errors.New("ogni categoria deve avere un nome")
+		c[i].Name = strings.TrimSpace(c[i].Name)
+		if c[i].Name == "" {
+			return i18n.Err("app.category_name")
 		}
-		if visti[strings.ToLower(c[i].Nome)] {
-			return fmt.Errorf("la categoria «%s» compare due volte", c[i].Nome)
+		if seen[strings.ToLower(c[i].Name)] {
+			return i18n.Errorf("app.category_twice", c[i].Name)
 		}
-		visti[strings.ToLower(c[i].Nome)] = true
-		if c[i].Tipo != core.Guadagno {
-			c[i].Tipo = core.Spesa
+		seen[strings.ToLower(c[i].Name)] = true
+		if c[i].Type != core.Income {
+			c[i].Type = core.Expense
 		}
-		if c[i].Alias == nil {
-			c[i].Alias = []string{}
+		if c[i].Aliases == nil {
+			c[i].Aliases = []string{}
 		}
 	}
-	for k, v := range rinomina {
+	for k, v := range rename {
 		if k == v {
-			delete(rinomina, k)
+			delete(rename, k)
 		}
 	}
-	return a.svc.SalvaCategorie(c, rinomina)
+	return a.svc.SaveCategories(c, rename)
 }
 
-func (a *App) SalvaCostiFissi(c []core.CostoFisso) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) SaveFixedCosts(in []core.FixedCostJSON) error {
+	c := core.FixedCostsFromJSON(in)
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
 	for _, x := range c {
-		if strings.TrimSpace(x.Descrizione) == "" || x.Categoria == "" || x.Importo <= 0 || x.Giorno < 1 || x.Giorno > 31 {
-			return fmt.Errorf("controlla il costo fisso «%s»: servono descrizione, categoria, importo e giorno (1-31)", x.Descrizione)
+		if strings.TrimSpace(x.Description) == "" || x.Category == "" || x.Amount <= 0 || x.Day < 1 || x.Day > 31 {
+			return i18n.Errorf("app.fixed_cost_invalid", x.Description)
 		}
 	}
-	if c == nil {
-		c = []core.CostoFisso{}
-	}
-	return a.svc.SalvaCostiFissi(c)
+	return a.svc.SaveFixedCosts(c)
 }
 
-// Impostazioni modificabili dall'interfaccia (le credenziali Telegram hanno metodi a parte).
-type ImpostazioniIn struct {
-	SaldoIniziale             float64 `json:"saldo_iniziale"`
-	SaldoInizialeData         string  `json:"saldo_iniziale_data"`
-	OutputDir                 string  `json:"output_dir"`
-	SegnaEsportati            bool    `json:"segna_esportati"`
-	LogInChat                 bool    `json:"log_in_chat"`
-	ComandiChat               bool    `json:"comandi_chat"`
-	ReportMensile             bool    `json:"report_mensile"`
-	PromemoriaRevisioneGiorni int     `json:"promemoria_revisione_giorni"`
-	GiornoStipendio           int     `json:"giorno_stipendio"`
-	CategoriaStipendio        string  `json:"categoria_stipendio"`
-	ObiettivoRisparmio        float64 `json:"obiettivo_risparmio"`
-	SogliaStraordinaria       float64 `json:"soglia_straordinaria"`
+// SettingsIn: the settings the interface can change (Telegram credentials and language have their own
+// methods). Same keys as core.SettingsJSON.
+type SettingsIn struct {
+	InitialBalance         float64 `json:"initial_balance"`
+	InitialBalanceDate     string  `json:"initial_balance_date"`
+	OutputDir              string  `json:"output_dir"`
+	MarkExported           bool    `json:"mark_exported"`
+	LogInChat              bool    `json:"log_in_chat"`
+	ChatCommands           bool    `json:"chat_commands"`
+	MonthlyReport          bool    `json:"monthly_report"`
+	ReviewReminderDays     int     `json:"review_reminder_days"`
+	PayDay                 int     `json:"pay_day"`
+	SalaryCategory         string  `json:"salary_category"`
+	SavingsGoal            float64 `json:"savings_goal"`
+	ExtraordinaryThreshold float64 `json:"extraordinary_threshold"`
 }
 
-func (a *App) applica(in ImpostazioniIn) error {
+func (a *App) apply(in SettingsIn) error {
 	s := a.svc.Settings
-	if _, err := core.ParseISO(in.SaldoInizialeData); err != nil {
-		return errors.New("data del saldo iniziale non valida")
+	if _, err := core.ParseISO(in.InitialBalanceDate); err != nil {
+		return i18n.Err("app.bad_initial_date")
 	}
-	if in.GiornoStipendio < 0 || in.GiornoStipendio > 31 {
-		return errors.New("il giorno dello stipendio va da 1 a 31 (0 = automatico)")
+	if in.PayDay < 0 || in.PayDay > 31 {
+		return i18n.Err("app.bad_pay_day")
 	}
-	s.SaldoIniziale, s.SaldoInizialeData = core.Arrotonda(in.SaldoIniziale), in.SaldoInizialeData
+	s.InitialBalance, s.InitialBalanceDate = core.Round2(in.InitialBalance), in.InitialBalanceDate
 	if strings.TrimSpace(in.OutputDir) != "" {
 		s.OutputDir = strings.TrimSpace(in.OutputDir)
 	}
-	s.SegnaEsportati, s.LogInChat, s.ComandiChat, s.ReportMensile = in.SegnaEsportati, in.LogInChat, in.ComandiChat, in.ReportMensile
-	s.PromemoriaRevisioneGiorni, s.GiornoStipendio = max(in.PromemoriaRevisioneGiorni, 0), in.GiornoStipendio
-	s.CategoriaStipendio, s.ObiettivoRisparmio, s.SogliaStraordinaria = in.CategoriaStipendio, max(in.ObiettivoRisparmio, 0), max(in.SogliaStraordinaria, 0)
-	if err := a.svc.SalvaSettings(s); err != nil {
+	s.MarkExported, s.LogInChat, s.ChatCommands, s.MonthlyReport = in.MarkExported, in.LogInChat, in.ChatCommands, in.MonthlyReport
+	s.ReviewReminderDays, s.PayDay = max(in.ReviewReminderDays, 0), in.PayDay
+	s.SalaryCategory, s.SavingsGoal, s.ExtraordinaryThreshold = in.SalaryCategory, max(in.SavingsGoal, 0), max(in.ExtraordinaryThreshold, 0)
+	if s.Language == "" {
+		s.Language = i18n.Lang()
+	}
+	if err := a.svc.SaveSettings(s); err != nil {
 		return err
 	}
-	a.tg.Aggiorna(s)
+	a.tg.Update(s)
 	return nil
 }
 
-func (a *App) SalvaImpostazioni(in ImpostazioniIn) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) SaveSettings(in SettingsIn) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	if err := a.applica(in); err != nil {
+	if err := a.apply(in); err != nil {
 		return err
 	}
-	a.dopoModifica()
+	a.afterChange()
 	return nil
 }
 
-// ScegliCartellaEstratti apre la finestra di sistema per scegliere dove salvare gli estratti.
-func (a *App) ScegliCartellaEstratti() (string, error) {
-	return a.ui.ScegliCartella("Cartella degli estratti conto", a.svc.OutputDir())
+// ChooseStatementsDir opens the system dialog to choose where to save the statements.
+func (a *App) ChooseStatementsDir() (string, error) {
+	return a.ui.ChooseFolder(i18n.T("app.statements_dir_title"), a.svc.OutputDir())
 }
 
-// ConfigurazioneIniziale: salva le scelte del primo avvio.
-type ConfigurazioneIniziale struct {
-	Impostazioni ImpostazioniIn    `json:"impostazioni"`
-	Categorie    []core.Categoria  `json:"categorie"`
-	CostiFissi   []core.CostoFisso `json:"costi_fissi"`
-	Budget       core.Budget       `json:"budget"`
+// InitialSetup: the choices of the first run.
+type InitialSetup struct {
+	Settings   SettingsIn           `json:"settings"`
+	Categories []core.CategoryJSON  `json:"categories"`
+	FixedCosts []core.FixedCostJSON `json:"fixed_costs"`
+	Budget     core.BudgetJSON      `json:"budget"`
 }
 
-func (a *App) CompletaConfigurazione(c ConfigurazioneIniziale) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) CompleteSetup(c InitialSetup) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	if len(c.Categorie) > 0 {
-		if err := a.svc.SalvaCategorie(c.Categorie, nil); err != nil {
+	if len(c.Categories) > 0 {
+		if err := a.svc.SaveCategories(core.CategoriesFromJSON(c.Categories), nil); err != nil {
 			return err
 		}
-	} else if err := a.svc.Archivio.SalvaCategorie(a.svc.Categorie); err != nil {
+	} else if err := a.svc.Store.SaveCategories(a.svc.Categories); err != nil {
 		return err
 	}
-	if c.CostiFissi == nil {
-		c.CostiFissi = []core.CostoFisso{}
-	}
-	if err := a.svc.SalvaCostiFissi(c.CostiFissi); err != nil {
+	if err := a.svc.SaveFixedCosts(core.FixedCostsFromJSON(c.FixedCosts)); err != nil {
 		return err
 	}
-	if err := a.svc.Archivio.SalvaBudget(c.Budget); err != nil {
+	if err := a.svc.Store.SaveBudget(core.Budget(c.Budget)); err != nil {
 		return err
 	}
-	if err := a.applica(c.Impostazioni); err != nil {
+	if err := a.apply(c.Settings); err != nil {
 		return err
 	}
-	a.primo = false
+	a.firstRun = false
 	return nil
 }
 
 // ------------------------------------------------------------------ Telegram
 
-func (a *App) TelegramStato() chat.Stato {
+func (a *App) TelegramStatus() chat.Status {
 	if a.tg == nil {
-		return chat.Stato{}
+		return chat.Status{}
 	}
-	return a.tg.Stato()
+	return a.tg.Status()
 }
 
-// SalvaCredenzialiTelegram: api_id e api_hash dell'app creata su my.telegram.org.
-func (a *App) SalvaCredenzialiTelegram(apiID string, apiHash string) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// SaveTelegramCredentials: api_id and api_hash of the app created on my.telegram.org.
+func (a *App) SaveTelegramCredentials(apiID string, apiHash string) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(apiID), 10, 64)
 	apiHash = strings.TrimSpace(apiHash)
 	if err != nil || id <= 0 || len(apiHash) < 16 {
-		return errors.New("api_id deve essere un numero e api_hash una sequenza di 32 caratteri (li trovi su my.telegram.org)")
+		return i18n.Err("app.bad_credentials")
 	}
 	s := a.svc.Settings
 	s.ApiID, s.ApiHash = id, apiHash
-	if err := a.svc.SalvaSettings(s); err != nil {
+	if err := a.svc.SaveSettings(s); err != nil {
 		return err
 	}
-	a.tg.Aggiorna(s)
+	a.tg.Update(s)
 	a.svc.Telegram = a.tg
 	return nil
 }
 
-func (a *App) TelegramInviaCodice(telefono string) error {
-	return a.tg.InviaCodice(strings.ReplaceAll(telefono, " ", ""))
+func (a *App) TelegramSendCode(phone string) error {
+	return a.tg.SendCode(strings.ReplaceAll(phone, " ", ""))
 }
-func (a *App) TelegramAccedi(codice string) (bool, error) { return a.tg.Accedi(codice) }
-func (a *App) TelegramPassword(pw string) error           { return a.tg.Password(pw) }
-func (a *App) TelegramElencoChat() ([]chat.Chat, error)   { return a.tg.ElencoChat() }
+func (a *App) TelegramSignIn(code string) (bool, error) { return a.tg.SignIn(code) }
+func (a *App) TelegramPassword(pw string) error         { return a.tg.Password(pw) }
+func (a *App) TelegramChats() ([]chat.Chat, error)      { return a.tg.ListChats() }
 
-func (a *App) TelegramScegliChat(id int64) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+func (a *App) TelegramChooseChat(id int64) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
 	s := a.svc.Settings
 	if s.Channel != id {
 		s.Channel = id
-		// nuova chat: il segnalibro e i comandi ripartono da zero
-		if err := a.svc.Archivio.SalvaSegnalibro(s, core.Segnalibro{}); err != nil {
+		// new chat: bookmark and commands start again from zero
+		if err := a.svc.Store.SaveBookmark(s, core.Bookmark{}); err != nil {
 			return err
 		}
-		st, _ := a.svc.Archivio.Stato()
-		st.ComandiUltimoID = 0
-		a.svc.Archivio.SalvaStato(st)
+		st, _ := a.svc.Store.ChatState()
+		st.LastCommandID = 0
+		a.svc.Store.SaveChatState(st)
 	}
-	if err := a.svc.SalvaSettings(s); err != nil {
+	if err := a.svc.SaveSettings(s); err != nil {
 		return err
 	}
-	a.tg.Aggiorna(s)
+	a.tg.Update(s)
 	return nil
 }
 
-func (a *App) TelegramEsci() error { return a.tg.Esci() }
+func (a *App) TelegramLogOut() error { return a.tg.LogOut() }
 
 // ------------------------------------------------------------------ export
 
-type MessaggioJSON struct {
-	ID               int64   `json:"id"`
-	Data             string  `json:"data"`
-	Testo            string  `json:"testo"`
-	CategoriaScritta string  `json:"categoria_scritta"`
-	Importo          float64 `json:"importo"`
-	Note             string  `json:"note"`
-	Categoria        string  `json:"categoria"`
-	Errore           string  `json:"errore"`
+type MessageJSON struct {
+	ID              int64   `json:"id"`
+	Date            string  `json:"date"`
+	Text            string  `json:"text"`
+	WrittenCategory string  `json:"written_category"`
+	Amount          float64 `json:"amount"`
+	Note            string  `json:"note"`
+	Category        string  `json:"category"`
+	Error           string  `json:"error"`
 }
 
-type AnteprimaJSON struct {
-	DaCapo      bool                 `json:"da_capo"`
-	Validi      []MessaggioJSON      `json:"validi"`
-	DaMappare   []MessaggioJSON      `json:"da_mappare"`
-	Invalidi    []MessaggioJSON      `json:"invalidi"`
-	GiaPresenti int                  `json:"gia_presenti"`
-	CostiFissi  []core.MovimentoJSON `json:"costi_fissi"`
+type PreviewJSON struct {
+	FromStart      bool                   `json:"from_start"`
+	Valid          []MessageJSON          `json:"valid"`
+	ToMap          []MessageJSON          `json:"to_map"`
+	Invalid        []MessageJSON          `json:"invalid"`
+	AlreadyPresent int                    `json:"already_present"`
+	FixedCosts     []core.TransactionJSON `json:"fixed_costs"`
 }
 
-func msgJSON(ps []core.MessaggioParsato) []MessaggioJSON {
-	out := []MessaggioJSON{}
+func messagesJSON(ps []core.ParsedMessage) []MessageJSON {
+	out := []MessageJSON{}
 	for _, p := range ps {
-		m := MessaggioJSON{p.MsgID, core.ISOMinuti(p.Data), p.Testo, p.CategoriaScritta, p.Importo, p.Note, "", p.Errore}
-		if p.Categoria != nil {
-			m.Categoria = p.Categoria.Nome
+		m := MessageJSON{p.MsgID, core.ISOMinutes(p.Date), p.Text, p.WrittenCategory, p.Amount, p.Note, "", p.Error}
+		if p.Category != nil {
+			m.Category = p.Category.Name
 		}
 		out = append(out, m)
 	}
 	return out
 }
 
-// PreparaExport legge i messaggi nuovi (o tutta la chat se daCapo) senza salvare nulla.
-func (a *App) PreparaExport(daCapo bool) (*AnteprimaJSON, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
-	if err != nil {
-		return nil, err
-	}
-	ant, err := a.svc.PreparaExport(daCapo)
-	if err != nil {
-		return nil, err
-	}
-	a.ant = ant
-	costi := []core.MovimentoJSON{}
-	for _, m := range ant.CostiFissi {
-		costi = append(costi, core.MovimentoJSON{Rif: m.Rif, Data: core.ISOMinuti(m.Data), Tipo: m.Tipo,
-			Categoria: m.Categoria, Importo: m.Importo, Note: m.Note, Fonte: m.Fonte})
-	}
-	return &AnteprimaJSON{ant.DaCapo, msgJSON(ant.Validi), msgJSON(ant.DaMappare), msgJSON(ant.Invalidi), ant.GiaPresenti, costi}, nil
+func txJSON(m core.Transaction) core.TransactionJSON {
+	return core.TransactionJSON{Ref: m.Ref, Date: core.ISOMinutes(m.Date), Type: m.Type, Category: m.Category,
+		Amount: m.Amount, Note: m.Note, Source: m.Source}
 }
 
-type EsitoExportJSON struct {
-	Mesi     []string `json:"mesi"`
-	Aggiunti int      `json:"aggiunti"`
-	Segnati  int      `json:"segnati"`
-	Avviso   string   `json:"avviso"`
-}
-
-// ConfermaExport salva l'anteprima; `mappatura`: id messaggio (come testo) -> categoria.
-func (a *App) ConfermaExport(mappatura map[string]string) (*EsitoExportJSON, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// PrepareExport reads the new messages (or the whole chat if fromStart) without saving anything.
+func (a *App) PrepareExport(fromStart bool) (*PreviewJSON, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	if a.ant == nil {
-		return nil, errors.New("nessun export in corso")
+	pv, err := a.svc.PrepareExport(fromStart)
+	if err != nil {
+		return nil, err
+	}
+	a.preview = pv
+	fixed := []core.TransactionJSON{}
+	for _, m := range pv.FixedCosts {
+		fixed = append(fixed, txJSON(m))
+	}
+	return &PreviewJSON{pv.FromStart, messagesJSON(pv.Valid), messagesJSON(pv.ToMap), messagesJSON(pv.Invalid),
+		pv.AlreadyPresent, fixed}, nil
+}
+
+type ExportResultJSON struct {
+	Months  []string `json:"months"`
+	Added   int      `json:"added"`
+	Marked  int      `json:"marked"`
+	Warning string   `json:"warning"`
+}
+
+// ConfirmExport saves the preview; `mapping`: message id (as text) -> category.
+func (a *App) ConfirmExport(mapping map[string]string) (*ExportResultJSON, error) {
+	release, err := a.acquire()
+	defer release()
+	if err != nil {
+		return nil, err
+	}
+	if a.preview == nil {
+		return nil, i18n.Err("app.no_export")
 	}
 	m := map[int64]string{}
-	for k, v := range mappatura {
+	for k, v := range mapping {
 		if id, err := strconv.ParseInt(k, 10, 64); err == nil && v != "" {
 			m[id] = v
 		}
 	}
-	es, err := a.svc.ConfermaExport(a.ant, m)
-	a.ant = nil
-	out := &EsitoExportJSON{Aggiunti: es.Aggiunti, Segnati: es.Segnati, Avviso: es.Avviso, Mesi: []string{}}
-	for _, am := range es.Mesi {
-		out.Mesi = append(out.Mesi, am.Chiave())
+	res, err := a.svc.ConfirmExport(a.preview, m)
+	a.preview = nil
+	out := &ExportResultJSON{Added: res.Added, Marked: res.Marked, Warning: res.Warning, Months: []string{}}
+	for _, ym := range res.Months {
+		out.Months = append(out.Months, ym.Key())
 	}
 	if err == nil {
-		a.dopoModifica()
+		a.afterChange()
 	}
 	return out, err
 }
 
-// ------------------------------------------------------------------ banca
+// ------------------------------------------------------------------ bank
 
-type FileBanca struct {
-	Nome      string         `json:"nome"`
-	Header    []string       `json:"header"`
-	Anteprima [][]string     `json:"anteprima"`
-	Righe     int            `json:"righe"`
-	Mappatura core.Mappatura `json:"mappatura"`
+type BankFile struct {
+	Name    string           `json:"name"`
+	Header  []string         `json:"header"`
+	Preview [][]string       `json:"preview"`
+	Rows    int              `json:"rows"`
+	Mapping core.MappingJSON `json:"mapping"`
 }
 
-// CaricaFileBanca legge il file dell'estratto conto della banca (contenuto mandato dall'interfaccia)
-// e propone la lettura delle colonne.
-func (a *App) CaricaFileBanca(nome string, contenuto []byte) (*FileBanca, error) {
-	if len(contenuto) == 0 {
-		return nil, errors.New("il file è vuoto")
+// LoadBankFile reads the bank statement file (content sent by the interface) and proposes how to
+// read its columns.
+func (a *App) LoadBankFile(name string, content []byte) (*BankFile, error) {
+	if len(content) == 0 {
+		return nil, i18n.Err("bank.empty")
 	}
-	if len(contenuto) > 20<<20 {
-		return nil, errors.New("il file è troppo grande (più di 20 MB): è davvero l'estratto della banca?")
+	if len(content) > 20<<20 {
+		return nil, i18n.Err("app.file_too_big")
 	}
-	// LeggiTabella riconosce il formato dall'estensione: copia temporanea con lo stesso nome
-	dir, err := os.MkdirTemp("", "financetracker-banca")
+	// ReadBankTable recognises the format from the extension: a temporary copy with the same extension
+	dir, err := os.MkdirTemp("", "financetracker-bank")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	// del nome conta solo l'estensione (il formato): il resto arriva dall'interfaccia e non si usa
-	ext := strings.ToLower(filepath.Ext(nome))
+	// of the name only the extension (the format) matters: the rest comes from the interface and is not used
+	ext := strings.ToLower(filepath.Ext(name))
 	if len(ext) < 2 || len(ext) > 6 || strings.ContainsAny(ext, `/\:`) {
 		ext = ".csv"
 	}
-	path := filepath.Join(dir, "estratto"+ext)
-	if err := os.WriteFile(path, contenuto, 0o600); err != nil {
+	path := filepath.Join(dir, "statement"+ext)
+	if err := os.WriteFile(path, content, 0o600); err != nil {
 		return nil, err
 	}
-	sblocca, err := a.blocca()
-	defer sblocca()
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	t, err := core.LeggiTabella(path)
+	t, err := core.ReadBankTable(path)
 	if err != nil {
 		return nil, err
 	}
-	a.banca = t
-	fb := &FileBanca{Nome: filepath.Base(nome), Header: t.Header, Righe: len(t.Righe), Mappatura: a.svc.Archivio.IndovinaMappatura(t.Header)}
-	for i, r := range t.Righe {
+	a.bank = t
+	bf := &BankFile{Name: filepath.Base(name), Header: t.Header, Rows: len(t.Rows), Mapping: core.MappingJSON(a.svc.Store.GuessMapping(t.Header))}
+	for i, r := range t.Rows {
 		if i == 8 {
 			break
 		}
-		var riga []string
+		var row []string
 		for _, c := range r {
-			if c.Numero != nil && c.Testo == "" {
-				riga = append(riga, strconv.FormatFloat(*c.Numero, 'f', -1, 64))
+			if c.Number != nil && c.Text == "" {
+				row = append(row, strconv.FormatFloat(*c.Number, 'f', -1, 64))
 			} else {
-				riga = append(riga, c.Testo)
+				row = append(row, c.Text)
 			}
 		}
-		fb.Anteprima = append(fb.Anteprima, riga)
+		bf.Preview = append(bf.Preview, row)
 	}
-	return fb, nil
+	return bf, nil
 }
 
-type BancaJSON struct {
-	Rif         string  `json:"rif"`
-	Data        string  `json:"data"`
-	Importo     float64 `json:"importo"`
-	Descrizione string  `json:"descrizione"`
-	Categoria   string  `json:"categoria"` // proposta
+type BankJSON struct {
+	Ref         string  `json:"ref"`
+	Date        string  `json:"date"`
+	Amount      float64 `json:"amount"`
+	Description string  `json:"description"`
+	Category    string  `json:"category"` // proposed
 }
 
-type AbbinatoJSON struct {
-	Banca      BancaJSON          `json:"banca"`
-	Registrato core.MovimentoJSON `json:"registrato"`
+type MatchJSON struct {
+	Bank     BankJSON             `json:"bank"`
+	Recorded core.TransactionJSON `json:"recorded"`
 }
 
-type ConfrontoJSON struct {
-	Inizio         string               `json:"inizio"`
-	Fine           string               `json:"fine"`
-	Scartate       int                  `json:"scartate"`
-	Tolleranza     int                  `json:"tolleranza"`
-	Abbinati       []AbbinatoJSON       `json:"abbinati"`
-	SoloBanca      []BancaJSON          `json:"solo_banca"`
-	SoloRegistrati []core.MovimentoJSON `json:"solo_registrati"`
-	Ignorati       []BancaJSON          `json:"ignorati"`
+type BankComparisonJSON struct {
+	Start        string                 `json:"start"`
+	End          string                 `json:"end"`
+	Skipped      int                    `json:"skipped"`
+	Tolerance    int                    `json:"tolerance"`
+	Matched      []MatchJSON            `json:"matched"`
+	OnlyBank     []BankJSON             `json:"only_bank"`
+	OnlyRecorded []core.TransactionJSON `json:"only_recorded"`
+	Ignored      []BankJSON             `json:"ignored"`
 }
 
-func (a *App) bancaJSON(m core.MovimentoBanca) BancaJSON {
-	return BancaJSON{m.Rif(), m.Data.Format("2006-01-02"), m.Importo, m.Descrizione, core.IndovinaCategoria(m, a.svc.Categorie)}
+func (a *App) bankJSON(m core.BankTransaction) BankJSON {
+	return BankJSON{m.Ref(), m.Date.Format("2006-01-02"), m.Amount, m.Description, core.GuessCategory(m, a.svc.Categories)}
 }
 
-func movJSON(m core.Movimento) core.MovimentoJSON {
-	return core.MovimentoJSON{Rif: m.Rif, Data: core.ISOMinuti(m.Data), Tipo: m.Tipo, Categoria: m.Categoria,
-		Importo: m.Importo, Note: m.Note, Fonte: m.Fonte}
-}
-
-// ConfrontaBanca converte il file con la mappatura scelta (e la ricorda) e lo confronta con i registrati.
-func (a *App) ConfrontaBanca(m core.Mappatura) (*ConfrontoJSON, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// CompareBank converts the file with the chosen mapping (and remembers it) and compares it with the
+// recorded transactions.
+func (a *App) CompareBank(in core.MappingJSON) (*BankComparisonJSON, error) {
+	m := core.Mapping(in)
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return nil, err
 	}
-	if a.banca == nil {
-		return nil, errors.New("apri prima il file della banca")
+	if a.bank == nil {
+		return nil, i18n.Err("app.open_bank_first")
 	}
-	if !m.Completa() {
-		return nil, errors.New("indica almeno la colonna della data e quella dell'importo (o entrate e uscite)")
+	if !m.Complete() {
+		return nil, i18n.Err("app.mapping_incomplete")
 	}
-	movs, scartate := core.Converti(a.banca, m)
-	if len(movs) == 0 {
-		return nil, errors.New("nessun movimento valido con queste colonne: controlla data e importo")
+	txs, skipped := core.Convert(a.bank, m)
+	if len(txs) == 0 {
+		return nil, i18n.Err("app.no_valid_rows")
 	}
-	a.svc.Archivio.RicordaMappatura(a.banca.Header, m)
-	d0, d1 := movs[0].Data, movs[0].Data
-	for _, x := range movs {
-		if x.Data.Before(d0) {
-			d0 = x.Data
+	a.svc.Store.RememberMapping(a.bank.Header, m)
+	d0, d1 := txs[0].Date, txs[0].Date
+	for _, x := range txs {
+		if x.Date.Before(d0) {
+			d0 = x.Date
 		}
-		if x.Data.After(d1) {
-			d1 = x.Data
+		if x.Date.After(d1) {
+			d1 = x.Date
 		}
 	}
-	reg := a.svc.MovimentiPeriodo(d0.AddDate(0, 0, -core.TolleranzaGiorni), d1)
-	es, err := core.Confronta(movs, reg, core.TolleranzaGiorni)
+	recorded := a.svc.PeriodTransactions(d0.AddDate(0, 0, -core.ToleranceDays), d1)
+	res, err := core.CompareBank(txs, recorded, core.ToleranceDays)
 	if err != nil {
 		return nil, err
 	}
-	a.conf = es
-	out := &ConfrontoJSON{Inizio: es.Inizio.Format("2006-01-02"), Fine: es.Fine.Format("2006-01-02"), Scartate: scartate,
-		Tolleranza: core.TolleranzaGiorni, Abbinati: []AbbinatoJSON{}, SoloBanca: []BancaJSON{},
-		SoloRegistrati: []core.MovimentoJSON{}, Ignorati: []BancaJSON{}}
-	for _, x := range es.Abbinati {
-		out.Abbinati = append(out.Abbinati, AbbinatoJSON{a.bancaJSON(x.Banca), movJSON(x.Registrato)})
+	a.cmp = res
+	out := &BankComparisonJSON{Start: res.Start.Format("2006-01-02"), End: res.End.Format("2006-01-02"), Skipped: skipped,
+		Tolerance: core.ToleranceDays, Matched: []MatchJSON{}, OnlyBank: []BankJSON{},
+		OnlyRecorded: []core.TransactionJSON{}, Ignored: []BankJSON{}}
+	for _, x := range res.Matched {
+		out.Matched = append(out.Matched, MatchJSON{a.bankJSON(x.Bank), txJSON(x.Recorded)})
 	}
-	for _, x := range es.SoloBanca {
-		out.SoloBanca = append(out.SoloBanca, a.bancaJSON(x))
+	for _, x := range res.OnlyBank {
+		out.OnlyBank = append(out.OnlyBank, a.bankJSON(x))
 	}
-	for _, x := range es.SoloRegistrati {
-		out.SoloRegistrati = append(out.SoloRegistrati, movJSON(x))
+	for _, x := range res.OnlyRecorded {
+		out.OnlyRecorded = append(out.OnlyRecorded, txJSON(x))
 	}
-	for _, x := range es.Ignorati {
-		out.Ignorati = append(out.Ignorati, a.bancaJSON(x))
+	for _, x := range res.Ignored {
+		out.Ignored = append(out.Ignored, a.bankJSON(x))
 	}
 	return out, nil
 }
 
-type DaBanca struct {
-	Rif       string `json:"rif"`
-	Categoria string `json:"categoria"`
-	Note      string `json:"note"`
+type FromBank struct {
+	Ref      string `json:"ref"`
+	Category string `json:"category"`
+	Note     string `json:"note"`
 }
 
-// AggiungiDaBanca registra i movimenti bancari scelti (alle 12:00 del giorno, fonte "Banca").
-func (a *App) AggiungiDaBanca(scelti []DaBanca) (int, error) {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// AddFromBank records the chosen bank transactions (at 12:00 of their day, source "bank").
+func (a *App) AddFromBank(chosen []FromBank) (int, error) {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return 0, err
 	}
-	if a.conf == nil {
-		return 0, errors.New("nessun confronto in corso")
+	if a.cmp == nil {
+		return 0, i18n.Err("app.no_comparison")
 	}
-	cats := map[string]core.Categoria{}
-	for _, c := range a.svc.Categorie {
-		cats[c.Nome] = c
+	cats := map[string]core.Category{}
+	for _, c := range a.svc.Categories {
+		cats[c.Name] = c
 	}
-	per := map[string]core.MovimentoBanca{}
-	for _, m := range a.conf.SoloBanca {
-		per[m.Rif()] = m
+	byRef := map[string]core.BankTransaction{}
+	for _, m := range a.cmp.OnlyBank {
+		byRef[m.Ref()] = m
 	}
-	var nuovi []core.Movimento
-	for _, s := range scelti {
-		mb, ok := per[s.Rif]
-		c, okC := cats[s.Categoria]
+	var txs []core.Transaction
+	for _, s := range chosen {
+		mb, ok := byRef[s.Ref]
+		c, okC := cats[s.Category]
 		if !ok || !okC {
-			return 0, fmt.Errorf("scegli una categoria valida per ogni movimento da aggiungere")
+			return 0, i18n.Err("app.bank_category")
 		}
-		d := mb.Data
-		nuovi = append(nuovi, core.Movimento{Data: time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.Local),
-			Tipo: c.Tipo, Categoria: c.Nome, Importo: math.Abs(mb.Importo), Note: strings.TrimSpace(s.Note), Fonte: "Banca", Rif: mb.Rif()})
+		d := mb.Date
+		txs = append(txs, core.Transaction{Date: time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.Local),
+			Type: c.Type, Category: c.Name, Amount: math.Abs(mb.Amount), Note: strings.TrimSpace(s.Note),
+			Source: core.SourceBank, Ref: mb.Ref()})
 	}
-	if len(nuovi) == 0 {
+	if len(txs) == 0 {
 		return 0, nil
 	}
-	_, n, err := a.svc.AggiungiDaBanca(nuovi)
+	_, n, err := a.svc.AddFromBank(txs)
 	if err == nil {
-		a.conf = nil
-		a.dopoModifica()
+		a.cmp = nil
+		a.afterChange()
 	}
 	return n, err
 }
 
-// ------------------------------------------------------------------ automazioni in chat
+// ------------------------------------------------------------------ chat automations
 
-type EsitoAutomazioni struct {
-	Quando  string   `json:"quando"`
-	Inviati []string `json:"inviati"`
-	Errore  string   `json:"errore"`
+type AutomationsResult struct {
+	When  string   `json:"when"`
+	Sent  []string `json:"sent"`
+	Error string   `json:"error"`
 }
 
-// dopoModifica: le automazioni (es. avvisi di budget) girano poco dopo ogni modifica.
-func (a *App) dopoModifica() {
+// afterChange: the automations (e.g. budget alerts) run shortly after every change.
+func (a *App) afterChange() {
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
-		a.EseguiAutomazioni()
+		a.RunAutomations()
 	}()
 }
 
-func (a *App) cicloAutomazioni() {
+func (a *App) automationsLoop() {
 	time.Sleep(5 * time.Second)
 	for {
-		a.EseguiAutomazioni()
+		a.RunAutomations()
 		time.Sleep(5 * time.Minute)
 	}
 }
 
-// EseguiAutomazioni: comandi in chat, report, promemoria, avvisi (in background: si salta se è già in corso).
-func (a *App) EseguiAutomazioni() *EsitoAutomazioni {
-	if a.svc == nil || a.primo || !a.autoMu.TryLock() {
+// RunAutomations: chat commands, report, reminder, alerts (in the background: skipped if already running).
+func (a *App) RunAutomations() *AutomationsResult {
+	if a.svc == nil || a.firstRun || !a.autoMu.TryLock() {
 		return nil
 	}
 	defer a.autoMu.Unlock()
@@ -865,43 +906,43 @@ func (a *App) EseguiAutomazioni() *EsitoAutomazioni {
 	if tg == nil || a.svc.Settings.Channel == 0 {
 		return nil
 	}
-	// senza il lock principale: la rete può essere lenta e l'interfaccia non deve aspettare
-	// (le automazioni leggono i dati e scrivono solo stato.json)
-	inviati, err := core.Automazioni{S: a.svc}.Esegui(time.Now())
-	es := &EsitoAutomazioni{Quando: core.ISOMinuti(time.Now()), Inviati: inviati}
-	if es.Inviati == nil {
-		es.Inviati = []string{}
+	// without the main lock: the network can be slow and the interface must not wait
+	// (the automations read the data and only write stato.json)
+	sent, err := core.Automations{S: a.svc}.Run(time.Now())
+	res := &AutomationsResult{When: core.ISOMinutes(time.Now()), Sent: sent}
+	if res.Sent == nil {
+		res.Sent = []string{}
 	}
 	if err != nil {
-		es.Errore = err.Error()
+		res.Error = err.Error()
 	}
 	if a.ui != nil {
-		a.ui.Emetti("automazioni", es)
+		a.ui.Emit("automations", res)
 	}
-	return es
+	return res
 }
 
-// InviaReport manda subito in chat il report completo del mese.
-func (a *App) InviaReport(mese string) error {
-	sblocca, err := a.blocca()
-	defer sblocca()
+// SendReport sends the full report of the month to the chat right away.
+func (a *App) SendReport(month string) error {
+	release, err := a.acquire()
+	defer release()
 	if err != nil {
 		return err
 	}
-	am, err := meseDa(mese)
+	ym, err := parseMonth(month)
 	if err != nil {
 		return err
 	}
 	if a.svc.Telegram == nil {
-		return core.ErrTelegramNonConfigurato
+		return core.ErrTelegramNotConfigured
 	}
-	return a.svc.Telegram.Invia(core.PrefissoLog + " " + core.Automazioni{S: a.svc}.TestoMese(am, true, time.Now()))
+	return a.svc.Telegram.Send(core.LogPrefix + " " + core.Automations{S: a.svc}.MonthText(ym, true, time.Now()))
 }
 
-// ------------------------------------------------------------------ file
+// ------------------------------------------------------------------ files
 
-// apri mostra un file o una cartella con il programma predefinito del sistema.
-func apri(path string) error {
+// open shows a file or a folder with the default program of the system.
+func open(path string) error {
 	switch goruntime.GOOS {
 	case "windows":
 		return exec.Command("explorer", path).Start()
@@ -912,21 +953,21 @@ func apri(path string) error {
 	}
 }
 
-func (a *App) ApriExcel(mese string) error {
-	am, err := meseDa(mese)
+func (a *App) OpenExcel(month string) error {
+	ym, err := parseMonth(month)
 	if err != nil {
 		return err
 	}
-	p := core.FileMese(a.svc.OutputDir(), am)
+	p := core.MonthFile(a.svc.OutputDir(), ym)
 	if _, err := os.Stat(p); err != nil {
-		return errors.New("l'estratto di questo mese non esiste ancora")
+		return i18n.Err("app.no_statement")
 	}
-	return apri(p)
+	return open(p)
 }
 
-func (a *App) ApriCartellaEstratti() error {
+func (a *App) OpenStatementsDir() error {
 	os.MkdirAll(a.svc.OutputDir(), 0o700)
-	return apri(a.svc.OutputDir())
+	return open(a.svc.OutputDir())
 }
 
-func (a *App) ApriCartellaDati() error { return apri(core.HomeDir()) }
+func (a *App) OpenDataDir() error { return open(core.HomeDir()) }

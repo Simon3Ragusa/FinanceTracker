@@ -1,0 +1,118 @@
+package i18n
+
+// Texts of the core actions and of the chat (log, commands, reports, alerts).
+
+func init() {
+	add(map[string][2]string{
+		// bank import
+		"bank.csv_unreadable":  {"Impossibile leggere il CSV: %s", "Cannot read the CSV: %s"},
+		"bank.xls":             {"Il formato .xls (Excel 97) non è supportato: apri il file in Excel e salvalo come .xlsx oppure .csv.", "The .xls format (Excel 97) is not supported: open the file in Excel and save it as .xlsx or .csv."},
+		"bank.unsupported":     {"Formato '%s' non supportato: usa un file .csv o .xlsx.", "Format '%s' not supported: use a .csv or .xlsx file."},
+		"bank.empty":           {"Il file è vuoto.", "The file is empty."},
+		"bank.column":          {"Colonna %d", "Column %d"},
+		"bank.no_transactions": {"nessun movimento nel file della banca", "no transactions in the bank file"},
+
+		// errors of the actions
+		"err.fixed_move":              {"un costo fisso non può essere spostato in un altro mese: eliminalo e registralo a mano nel mese giusto", "a fixed cost cannot be moved to another month: delete it and record it by hand in the right month"},
+		"err.tx_not_found":            {"movimento non trovato nell'estratto conto (è stato modificato in Excel?)", "transaction not found in the statement (was it changed in Excel?)"},
+		"err.review_date":             {"la data deve essere successiva all'ultima revisione o al saldo iniziale (%s)", "the date must be after the last review or the initial balance (%s)"},
+		"err.telegram_not_configured": {"Telegram non è configurato: completa la configurazione nelle impostazioni", "Telegram is not configured: complete the setup in the settings"},
+		"warn.mark_failed":            {"Dati salvati, ma non sono riuscito a segnare i messaggi in chat: %s", "Data saved, but I could not mark the messages in the chat: %s"},
+		"note.cancelled":              {"(annullato)", "(cancelled)"},
+		"note.adjustment":             {"Rettifica revisione del %s", "Review adjustment of %s"},
+
+		// log in chat
+		"log.tx":                {"%s · %s del %s", "%s · %s on %s"},
+		"log.added_manual":      {"Aggiunto a mano: %s", "Added by hand: %s"},
+		"log.added_bank":        {"Aggiunti dal confronto con la banca:", "Added from the bank comparison:"},
+		"log.deleted":           {"Eliminato: %s", "Deleted: %s"},
+		"log.edited":            {"Modificato: %s\n→ %s", "Edited: %s\n→ %s"},
+		"log.review":            {"✔ Revisione al %s", "✔ Review at %s"},
+		"log.review_balances":   {"Saldo reale: %s · stimato: %s", "Actual balance: %s · estimated: %s"},
+		"log.review_adjustment": {"Registrata rettifica: %s %s", "Adjustment recorded: %s %s"},
+		"log.export":            {"Export del %s", "Export of %s"},
+		"log.reimport":          {"Reimport del %s", "Reimport of %s"},
+		"log.read":              {"Messaggi letti: %d", "Messages read: %d"},
+		"log.saved":             {"Salvati: %d · Scartati: %d", "Saved: %d · Rejected: %d"},
+		"log.fixed":             {"Costi fissi registrati: %d", "Fixed costs recorded: %d"},
+
+		// chat commands (the names are understood in both languages; these are the ones shown)
+		"cmd.balance":       {"/saldo", "/balance"},
+		"cmd.balance.help":  {"saldo stimato e stato della revisione", "estimated balance and review status"},
+		"cmd.budget":        {"/budget", "/budget"},
+		"cmd.budget.help":   {"budget del mese in corso", "budget of the current month"},
+		"cmd.forecast":      {"/previsione", "/forecast"},
+		"cmd.forecast.help": {"quanto puoi spendere al giorno fino allo stipendio", "how much you can spend per day until payday"},
+		"cmd.month":         {"/mese", "/month"},
+		"cmd.month.help":    {"riepilogo del mese in corso", "summary of the current month"},
+		"cmd.report":        {"/report", "/report"},
+		"cmd.report.help":   {"report completo del mese precedente", "full report of the previous month"},
+		"cmd.help":          {"/aiuto", "/help"},
+		"cmd.help.help":     {"questo elenco", "this list"},
+
+		// chat texts
+		"chat.balance":        {"💰 Saldo stimato ad oggi: %s", "💰 Estimated balance today: %s"},
+		"chat.last_review":    {"Ultima revisione: %s (saldo reale %s, %d giorni fa)", "Last review: %s (actual balance %s, %d days ago)"},
+		"chat.no_review":      {"Nessuna revisione ancora fatta.", "No review done yet."},
+		"chat.to_review":      {"Movimenti da revisionare: %d", "Transactions to review: %d"},
+		"chat.left":           {"restano %s", "%s left"},
+		"chat.over":           {"sforato di %s", "over by %s"},
+		"chat.carry":          {" (incl. riporto %s)", " (incl. carry-over %s)"},
+		"chat.no_budget":      {"🎯 Nessun budget impostato. Impostalo dall'app, sezione Budget.", "🎯 No budget set. Set it in the app, Budget section."},
+		"chat.budget_title":   {"🎯 Budget di %s", "🎯 Budget for %s"},
+		"chat.per_day":        {"Puoi spendere circa %s al giorno per %d giorni.", "You can spend about %s per day for %d days."},
+		"chat.fc_title":       {"🔮 Previsione fino allo stipendio del %s (%d giorni)", "🔮 Forecast until payday on %s (%d days)"},
+		"chat.fc_per_day":     {"Puoi spendere %s al giorno fino al %s mettendo da parte %s.", "You can spend %s per day until %s and put aside %s."},
+		"chat.fc_limit":       {"Obiettivo di %s non raggiungibile: per non andare in rosso puoi spendere al massimo %s al giorno.", "The %s goal cannot be reached: to stay out of the red you can spend at most %s per day."},
+		"chat.fc_not_enough":  {"Il saldo non basta ad arrivare allo stipendio: meglio non spendere.", "The balance is not enough to reach payday: better not to spend."},
+		"chat.fc_pace":        {"Saldo stimato: %s · ritmo attuale %s/giorno", "Estimated balance: %s · current pace %s/day"},
+		"chat.fc_behind":      {"⚠ Dati aggiornati al %s: esporta dall'app per una stima precisa.", "⚠ Data updated to %s: export from the app for an accurate estimate."},
+		"chat.summary_title":  {"📅 Riepilogo di %s", "📅 Summary of %s"},
+		"chat.report_title":   {"📊 Report di %s", "📊 Report for %s"},
+		"chat.expenses":       {"Spese: %s", "Expenses: %s"},
+		"chat.income":         {"Guadagni: %s", "Income: %s"},
+		"chat.month_balance":  {"Saldo del mese: %s", "Month balance: %s"},
+		"chat.top_categories": {"Categorie principali:", "Top categories:"},
+		"chat.budgets_kept":   {"Budget rispettati: %d su %d", "Budgets kept: %d of %d"},
+		"chat.review_diffs":   {"Differenze rilevate in revisione:", "Differences found in the reviews:"},
+		"chat.end_balance":    {"Saldo conto a fine mese: %s", "Account balance at the end of the month: %s"},
+		"chat.help_title":     {"🤖 Comandi disponibili (rispondo solo con l'app aperta):", "🤖 Available commands (I only answer while the app is open):"},
+		"chat.budget_alert":   {"⚠️ Avviso budget", "⚠️ Budget alert"},
+		"chat.since_initial":  {"dal saldo iniziale", "since the initial balance"},
+		"chat.since_review":   {"dall'ultima revisione", "since the last review"},
+		"chat.reminder":       {"🔎 Sono passati %d giorni %s (%s).\nControlla il saldo reale e fai una revisione dall'app.", "🔎 %d days have passed %s (%s).\nCheck the actual balance and do a review in the app."},
+	})
+}
+
+func init() {
+	add(map[string][2]string{
+		// Telegram client
+		"tg.not_authenticated": {"Telegram non è collegato: accedi dalle impostazioni (numero di telefono e codice)", "Telegram is not connected: log in from the settings (phone number and code)"},
+		"tg.no_credentials":    {"mancano api_id e api_hash di Telegram: impostali nella configurazione", "Telegram's api_id and api_hash are missing: set them in the setup"},
+		"tg.session_convert":   {"conversione della sessione Telegram: %w", "converting the Telegram session: %w"},
+		"tg.connect_failed":    {"connessione a Telegram non riuscita: %w", "could not connect to Telegram: %w"},
+		"tg.timeout":           {"connessione a Telegram: tempo scaduto (sei online?)", "connecting to Telegram: timed out (are you online?)"},
+		"tg.unexpected":        {"risposta inattesa di Telegram", "unexpected answer from Telegram"},
+		"tg.code_first":        {"prima chiedi il codice", "ask for the code first"},
+		"tg.saved_messages":    {"Messaggi salvati", "Saved Messages"},
+		"tg.chat_not_found":    {"non trovo la chat %d tra le tue conversazioni Telegram: sceglila di nuovo nelle impostazioni", "chat %d is not among your Telegram conversations: choose it again in the settings"},
+		"tg.no_chat":           {"non hai ancora scelto la chat delle spese: sceglila nelle impostazioni", "you have not chosen the expenses chat yet: choose it in the settings"},
+		"tg.bad_session":       {"la sessione non contiene un accesso valido", "the session does not contain a valid login"},
+
+		// bot of the iPhone shortcut
+		"bot.bad_token":       {"token del bot non valido", "invalid bot token"},
+		"bot.offline":         {"non riesco a contattare Telegram (sei online?)", "cannot reach Telegram (are you online?)"},
+		"bot.bad_response":    {"risposta di Telegram non valida (%s)", "invalid answer from Telegram (%s)"},
+		"bot.unknown_token":   {"Telegram non riconosce questo token: copialo di nuovo da BotFather", "Telegram does not recognise this token: copy it again from BotFather"},
+		"bot.token_format":    {"il token non sembra quello di BotFather (es. 123456789:AAH…): copialo di nuovo", "this does not look like a BotFather token (e.g. 123456789:AAH…): copy it again"},
+		"bot.not_a_bot":       {"questo token non è di un bot", "this token is not a bot's"},
+		"bot.channel_about":   {"Spese per FinanceTracker: le scrive il comando rapido dell'iPhone", "Expenses for FinanceTracker: written by the iPhone shortcut"},
+		"bot.create_failed":   {"non riesco a creare il canale: %w", "cannot create the channel: %w"},
+		"bot.channel_missing": {"canale creato, ma Telegram non l'ha restituito: sceglilo dall'elenco delle chat", "channel created, but Telegram did not return it: choose it from the list of chats"},
+		"bot.no_chat":         {"scegli prima la chat delle spese (o fai creare un canale nuovo)", "choose the expenses chat first (or have a new channel created)"},
+		"bot.not_found_err":   {"non trovo il bot @%s: %w", "cannot find the bot @%s: %w"},
+		"bot.not_found":       {"non trovo il bot @%s", "cannot find the bot @%s"},
+		"bot.private_chat":    {"il bot non può scrivere in una chat privata o nei Messaggi salvati: fai creare un canale nuovo", "the bot cannot write in a private chat or in Saved Messages: have a new channel created"},
+		"bot.add_failed":      {"non riesco ad aggiungere il bot alla chat «%s» (serve essere amministratore): %w", "cannot add the bot to the chat \"%s\" (you need to be an admin): %w"},
+	})
+}

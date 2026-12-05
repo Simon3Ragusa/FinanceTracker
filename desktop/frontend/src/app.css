@@ -3,11 +3,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* classi di stato composte nel codice (es. `bg-${stato}`): Tailwind non le vede, le generiamo qui */
+/* state classes built in the code (e.g. `bg-${state}`): Tailwind does not see them, so they are generated here */
 @source inline("{bg,text}-{pos,neg,warn}{,-soft}");
 
-/* Token di colore: chiaro di default, scuro con la classe .dark su <html>.
-   Gli stessi valori sono in src/lib/tema.ts per i grafici. */
+/* Colour tokens: light by default, dark with the .dark class on <html>.
+   The same values are in src/lib/theme.ts for the charts. */
 :root {
   --bg: #f6f6f3;
   --surface: #ffffff;
@@ -80,11 +80,11 @@ body {
 }
 input, textarea { user-select: text; }
 
-/* cifre allineate in colonna ovunque ci siano importi */
+/* digits aligned in columns wherever there are amounts */
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
 
-/* ---- controlli dei moduli */
-.campo {
+/* ---- form controls */
+.field {
   width: 100%;
   border: 1px solid var(--line-strong);
   background: var(--surface);
@@ -95,14 +95,14 @@ input, textarea { user-select: text; }
   outline: none;
   transition: border-color .15s, box-shadow .15s;
 }
-.campo:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.campo:disabled { opacity: .55; }
-select.campo { appearance: none; padding-right: 28px;
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field:disabled { opacity: .55; }
+select.field { appearance: none; padding-right: 28px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a877e' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; }
-.dark .campo { color-scheme: dark; }
-.etichetta { display: block; font-size: 12px; font-weight: 500; color: var(--fg-2); margin-bottom: 5px; }
-.aiuto { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+.dark .field { color-scheme: dark; }
+.label { display: block; font-size: 12px; font-weight: 500; color: var(--fg-2); margin-bottom: 5px; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -112,26 +112,26 @@ select.campo { appearance: none; padding-right: 28px;
 }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn-primario { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.btn-primario:hover:not(:disabled) { background: var(--fg); opacity: .88; }
-.btn-pericolo { color: var(--neg); border-color: transparent; background: transparent; }
-.btn-pericolo:hover:not(:disabled) { background: var(--neg-soft); }
-.btn-pericolo-pieno { background: var(--neg); color: #fff; border-color: var(--neg); }
-.btn-pericolo-pieno:hover:not(:disabled) { background: var(--neg); opacity: .88; }
-.btn-testo { border-color: transparent; background: transparent; color: var(--fg-2); }
-.btn-piccolo { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+.btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn-primary:hover:not(:disabled) { background: var(--fg); opacity: .88; }
+.btn-danger { color: var(--neg); border-color: transparent; background: transparent; }
+.btn-danger:hover:not(:disabled) { background: var(--neg-soft); }
+.btn-danger-solid { background: var(--neg); color: #fff; border-color: var(--neg); }
+.btn-danger-solid:hover:not(:disabled) { background: var(--neg); opacity: .88; }
+.btn-text { border-color: transparent; background: transparent; color: var(--fg-2); }
+.btn-small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
 
-.interruttore { position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--line-strong);
+.switch { position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--line-strong);
   transition: background .15s; flex-shrink: 0; }
-.interruttore::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px;
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px;
   background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
-.interruttore[aria-checked="true"] { background: var(--accent); }
-.interruttore[aria-checked="true"]::after { transform: translateX(14px); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
 
-@keyframes entra { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes sfuma { from { opacity: 0; } to { opacity: 1; } }
-@keyframes gira { to { transform: rotate(360deg); } }
-.gira { animation: gira 1s linear infinite; }
+@keyframes enter { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 1s linear infinite; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid var(--bg); }

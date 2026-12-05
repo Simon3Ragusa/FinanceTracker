@@ -1,9 +1,9 @@
-// Package chat collega l'app alla chat Telegram usata come "database" delle spese (libreria gotd).
-// Sostituisce telegram_source.py: legge i messaggi nuovi, li segna con ✅/❌, scrive i messaggi di log.
+// Package chat connects the app to the Telegram chat used as the "database" of the expenses (gotd library):
+// it reads the new messages, marks them with ✅/❌ and writes the log messages.
 //
-// La sessione è un file JSON accanto ai dati (<session_name>.gotd.json). Se c'è ancora solo la sessione
-// della versione Python (<session_name>.session, SQLite di Telethon) viene convertita al primo avvio,
-// così non serve rifare il login.
+// The session is a JSON file next to the data (<session_name>.gotd.json). If there is only the session of
+// the old Python version (<session_name>.session, Telethon's SQLite) it is converted at the first start,
+// so there is no need to log in again.
 package chat
 
 import (
@@ -12,7 +12,6 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -30,29 +29,30 @@ import (
 	_ "modernc.org/sqlite"
 
 	"FinanceTracker/core"
+	"FinanceTracker/i18n"
 )
 
-var ErrNonAutenticato = errors.New("Telegram non è collegato: accedi dalle impostazioni (numero di telefono e codice)")
+var ErrNotAuthenticated = i18n.Err("tg.not_authenticated")
 
-const attesa = 90 * time.Second
+const timeout = 90 * time.Second
 
-// Client è una connessione a Telegram tenuta aperta mentre l'app gira.
+// Client is a connection to Telegram kept open while the app runs.
 type Client struct {
-	home   string
-	set    core.Settings
-	mu     sync.Mutex
-	api    *tg.Client
-	cl     *telegram.Client
-	ferma  context.CancelFunc
-	peer   tg.InputPeerClass
-	telef  string
-	hash   string
-	utente string
+	home  string
+	set   core.Settings
+	mu    sync.Mutex
+	api   *tg.Client
+	cl    *telegram.Client
+	stop  context.CancelFunc
+	peer  tg.InputPeerClass
+	phone string
+	hash  string
+	user  string
 }
 
-func Nuovo(home string, s core.Settings) *Client { return &Client{home: home, set: s} }
+func New(home string, s core.Settings) *Client { return &Client{home: home, set: s} }
 
-func (c *Client) percorso(est string) string {
+func (c *Client) path(ext string) string {
 	p := c.set.SessionName
 	if p == "" {
 		p = "sessione_finanze"
@@ -60,32 +60,32 @@ func (c *Client) percorso(est string) string {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(c.home, p)
 	}
-	return p + est
+	return p + ext
 }
 
-// Configurato: ci sono le credenziali dell'app Telegram (api_id/api_hash da my.telegram.org).
-func (c *Client) Configurato() bool { return c.set.ApiID != 0 && c.set.ApiHash != "" }
+// Configured: the credentials of the Telegram app are there (api_id/api_hash from my.telegram.org).
+func (c *Client) Configured() bool { return c.set.ApiID != 0 && c.set.ApiHash != "" }
 
-// Chiudi interrompe la connessione (si riapre da sola alla prossima richiesta).
-func (c *Client) Chiudi() {
+// Close drops the connection (it reopens by itself at the next request).
+func (c *Client) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.chiudi()
+	c.close()
 }
 
-func (c *Client) chiudi() {
-	if c.ferma != nil {
-		c.ferma()
+func (c *Client) close() {
+	if c.stop != nil {
+		c.stop()
 	}
-	c.api, c.cl, c.ferma, c.peer = nil, nil, nil, nil
+	c.api, c.cl, c.stop, c.peer = nil, nil, nil, nil
 }
 
-// Aggiorna applica nuove impostazioni (es. chat o credenziali cambiate).
-func (c *Client) Aggiorna(s core.Settings) {
+// Update applies new settings (e.g. a different chat or credentials).
+func (c *Client) Update(s core.Settings) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if s.ApiID != c.set.ApiID || s.ApiHash != c.set.ApiHash || s.SessionName != c.set.SessionName {
-		c.chiudi()
+		c.close()
 	}
 	if s.Channel != c.set.Channel {
 		c.peer = nil
@@ -93,74 +93,74 @@ func (c *Client) Aggiorna(s core.Settings) {
 	c.set = s
 }
 
-// connetti apre (una volta) la connessione; va chiamata con c.mu preso.
-func (c *Client) connetti() error {
+// connect opens the connection (once); call it with c.mu held.
+func (c *Client) connect() error {
 	if c.api != nil {
 		return nil
 	}
-	if !c.Configurato() {
-		return errors.New("mancano api_id e api_hash di Telegram: impostali nella configurazione")
+	if !c.Configured() {
+		return i18n.Err("tg.no_credentials")
 	}
-	if err := c.importaTelethon(); err != nil {
-		return fmt.Errorf("conversione della sessione Telegram: %w", err)
+	if err := c.importTelethon(); err != nil {
+		return i18n.Errorf("tg.session_convert", err)
 	}
 	cl := telegram.NewClient(int(c.set.ApiID), c.set.ApiHash, telegram.Options{
-		SessionStorage: &session.FileStorage{Path: c.percorso(".gotd.json")},
+		SessionStorage: &session.FileStorage{Path: c.path(".gotd.json")},
 		Device: telegram.DeviceConfig{DeviceModel: "FinanceTracker", SystemVersion: "Windows",
-			AppVersion: "2.0", LangCode: "it", SystemLangCode: "it"},
+			AppVersion: "2.0", LangCode: i18n.Lang(), SystemLangCode: i18n.Lang()},
 	})
-	ctx, ferma := context.WithCancel(context.Background())
-	pronto, fine := make(chan struct{}), make(chan error, 1)
+	ctx, stop := context.WithCancel(context.Background())
+	ready, done := make(chan struct{}), make(chan error, 1)
 	go func() {
-		fine <- cl.Run(ctx, func(ctx context.Context) error {
-			close(pronto)
+		done <- cl.Run(ctx, func(ctx context.Context) error {
+			close(ready)
 			<-ctx.Done()
 			return ctx.Err()
 		})
 	}()
 	select {
-	case <-pronto:
-	case err := <-fine:
-		ferma()
-		return fmt.Errorf("connessione a Telegram non riuscita: %w", err)
-	case <-time.After(attesa):
-		ferma()
-		return errors.New("connessione a Telegram: tempo scaduto (sei online?)")
+	case <-ready:
+	case err := <-done:
+		stop()
+		return i18n.Errorf("tg.connect_failed", err)
+	case <-time.After(timeout):
+		stop()
+		return i18n.Err("tg.timeout")
 	}
-	go func() { // se la connessione cade del tutto, alla prossima richiesta si riapre
-		<-fine
+	go func() { // if the connection drops for good, it reopens at the next request
+		<-done
 		c.mu.Lock()
 		if c.cl == cl {
-			c.api, c.cl, c.ferma, c.peer = nil, nil, nil, nil
+			c.api, c.cl, c.stop, c.peer = nil, nil, nil, nil
 		}
 		c.mu.Unlock()
 	}()
-	c.cl, c.api, c.ferma = cl, cl.API(), ferma
+	c.cl, c.api, c.stop = cl, cl.API(), stop
 	return nil
 }
 
-func (c *Client) conCtx(f func(ctx context.Context) error) error {
+func (c *Client) withCtx(f func(ctx context.Context) error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.connetti(); err != nil {
+	if err := c.connect(); err != nil {
 		return err
 	}
-	ctx, annulla := context.WithTimeout(context.Background(), attesa)
-	defer annulla()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	return f(ctx)
 }
 
-// ------------------------------------------------------------------ accesso
+// ------------------------------------------------------------------ login
 
-type Stato struct {
-	Configurato bool   `json:"configurato"`
-	Collegato   bool   `json:"collegato"`
-	Utente      string `json:"utente"`
-	Chat        string `json:"chat"`
-	Errore      string `json:"errore"`
+type Status struct {
+	Configured bool   `json:"configured"`
+	Connected  bool   `json:"connected"`
+	User       string `json:"user"`
+	Chat       string `json:"chat"`
+	Error      string `json:"error"`
 }
 
-func nomeUtente(u *tg.User) string {
+func userName(u *tg.User) string {
 	n := strings.TrimSpace(u.FirstName + " " + u.LastName)
 	if u.Username != "" {
 		n += " (@" + u.Username + ")"
@@ -168,58 +168,58 @@ func nomeUtente(u *tg.User) string {
 	return n
 }
 
-func (c *Client) Stato() Stato {
-	st := Stato{Configurato: c.Configurato()}
-	if !st.Configurato {
+func (c *Client) Status() Status {
+	st := Status{Configured: c.Configured()}
+	if !st.Configured {
 		return st
 	}
-	err := c.conCtx(func(ctx context.Context) error {
+	err := c.withCtx(func(ctx context.Context) error {
 		s, err := c.cl.Auth().Status(ctx)
 		if err != nil {
 			return err
 		}
-		st.Collegato = s.Authorized
+		st.Connected = s.Authorized
 		if s.User != nil {
-			st.Utente = nomeUtente(s.User)
+			st.User = userName(s.User)
 		}
-		if st.Collegato && c.set.Channel != 0 {
-			if ch, err := c.trovaChat(ctx, c.set.Channel); err == nil {
-				st.Chat = ch.Nome
+		if st.Connected && c.set.Channel != 0 {
+			if ch, err := c.findChat(ctx, c.set.Channel); err == nil {
+				st.Chat = ch.Name
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		st.Errore = err.Error()
+		st.Error = err.Error()
 	}
 	return st
 }
 
-// InviaCodice chiede a Telegram di mandare il codice di accesso al numero indicato.
-func (c *Client) InviaCodice(telefono string) error {
-	return c.conCtx(func(ctx context.Context) error {
-		r, err := c.cl.Auth().SendCode(ctx, telefono, auth.SendCodeOptions{})
+// SendCode asks Telegram to send the login code to the given number.
+func (c *Client) SendCode(phone string) error {
+	return c.withCtx(func(ctx context.Context) error {
+		r, err := c.cl.Auth().SendCode(ctx, phone, auth.SendCodeOptions{})
 		if err != nil {
 			return err
 		}
 		sc, ok := r.(*tg.AuthSentCode)
 		if !ok {
-			return errors.New("risposta inattesa di Telegram")
+			return i18n.Err("tg.unexpected")
 		}
-		c.telef, c.hash = telefono, sc.PhoneCodeHash
+		c.phone, c.hash = phone, sc.PhoneCodeHash
 		return nil
 	})
 }
 
-// Accedi completa l'accesso con il codice; serveAncheLaPassword se l'account ha la verifica in due passaggi.
-func (c *Client) Accedi(codice string) (serveAncheLaPassword bool, err error) {
-	err = c.conCtx(func(ctx context.Context) error {
+// SignIn completes the login with the code; needsPassword if the account has two-step verification.
+func (c *Client) SignIn(code string) (needsPassword bool, err error) {
+	err = c.withCtx(func(ctx context.Context) error {
 		if c.hash == "" {
-			return errors.New("prima chiedi il codice")
+			return i18n.Err("tg.code_first")
 		}
-		_, err := c.cl.Auth().SignIn(ctx, c.telef, strings.TrimSpace(codice), c.hash)
+		_, err := c.cl.Auth().SignIn(ctx, c.phone, strings.TrimSpace(code), c.hash)
 		if errors.Is(err, auth.ErrPasswordAuthNeeded) {
-			serveAncheLaPassword = true
+			needsPassword = true
 			return nil
 		}
 		return err
@@ -228,44 +228,44 @@ func (c *Client) Accedi(codice string) (serveAncheLaPassword bool, err error) {
 }
 
 func (c *Client) Password(pw string) error {
-	return c.conCtx(func(ctx context.Context) error {
+	return c.withCtx(func(ctx context.Context) error {
 		_, err := c.cl.Auth().Password(ctx, pw)
 		return err
 	})
 }
 
-// Esci chiude la sessione su Telegram e cancella il file locale.
-func (c *Client) Esci() error {
-	err := c.conCtx(func(ctx context.Context) error {
+// LogOut closes the session on Telegram and deletes the local file.
+func (c *Client) LogOut() error {
+	err := c.withCtx(func(ctx context.Context) error {
 		_, err := c.api.AuthLogOut(ctx)
 		return err
 	})
-	c.Chiudi()
-	os.Remove(c.percorso(".gotd.json"))
+	c.Close()
+	os.Remove(c.path(".gotd.json"))
 	return err
 }
 
 // ------------------------------------------------------------------ chat
 
 type Chat struct {
-	ID   int64  `json:"id"` // id "marcato" come in Telethon: -100… canali, -… gruppi, utenti positivi
-	Nome string `json:"nome"`
-	Tipo string `json:"tipo"`
+	ID   int64  `json:"id"` // "marked" id as in Telethon: -100… channels, -… groups, users positive
+	Name string `json:"name"`
+	Type string `json:"type"` // user | saved | group | channel
 	peer tg.InputPeerClass
 }
 
-func (c *Client) dialoghi(ctx context.Context) ([]Chat, error) {
+func (c *Client) dialogs(ctx context.Context) ([]Chat, error) {
 	s, err := c.cl.Auth().Status(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !s.Authorized {
-		return nil, ErrNonAutenticato
+		return nil, ErrNotAuthenticated
 	}
 	var out []Chat
-	visti := map[int64]bool{}
+	seen := map[int64]bool{}
 	req := &tg.MessagesGetDialogsRequest{OffsetPeer: &tg.InputPeerEmpty{}, Limit: 100}
-	for pagina := 0; pagina < 10; pagina++ {
+	for page := 0; page < 10; page++ {
 		r, err := c.api.MessagesGetDialogs(ctx, req)
 		if err != nil {
 			return nil, err
@@ -274,29 +274,29 @@ func (c *Client) dialoghi(ctx context.Context) ([]Chat, error) {
 		var msgs []tg.MessageClass
 		var chats []tg.ChatClass
 		var users []tg.UserClass
-		finito := true
+		last := true
 		switch d := r.(type) {
 		case *tg.MessagesDialogs:
 			dialogs, msgs, chats, users = d.Dialogs, d.Messages, d.Chats, d.Users
 		case *tg.MessagesDialogsSlice:
 			dialogs, msgs, chats, users = d.Dialogs, d.Messages, d.Chats, d.Users
-			finito = len(d.Dialogs) < req.Limit
+			last = len(d.Dialogs) < req.Limit
 		}
-		utenti, gruppi, canali := map[int64]*tg.User{}, map[int64]*tg.Chat{}, map[int64]*tg.Channel{}
+		byID, groups, channels := map[int64]*tg.User{}, map[int64]*tg.Chat{}, map[int64]*tg.Channel{}
 		for _, u := range users {
 			if u, ok := u.(*tg.User); ok {
-				utenti[u.ID] = u
+				byID[u.ID] = u
 			}
 		}
 		for _, ch := range chats {
 			switch ch := ch.(type) {
 			case *tg.Chat:
-				gruppi[ch.ID] = ch
+				groups[ch.ID] = ch
 			case *tg.Channel:
-				canali[ch.ID] = ch
+				channels[ch.ID] = ch
 			}
 		}
-		var ultimo Chat
+		var prev Chat
 		for _, dc := range dialogs {
 			d, ok := dc.(*tg.Dialog)
 			if !ok {
@@ -305,42 +305,42 @@ func (c *Client) dialoghi(ctx context.Context) ([]Chat, error) {
 			var ch Chat
 			switch p := d.Peer.(type) {
 			case *tg.PeerUser:
-				u := utenti[p.UserID]
+				u := byID[p.UserID]
 				if u == nil {
 					continue
 				}
-				ch = Chat{p.UserID, nomeUtente(u), "utente", &tg.InputPeerUser{UserID: u.ID, AccessHash: u.AccessHash}}
+				ch = Chat{p.UserID, userName(u), "user", &tg.InputPeerUser{UserID: u.ID, AccessHash: u.AccessHash}}
 				if u.Self {
-					ch.Nome, ch.Tipo, ch.peer = "Messaggi salvati", "salvati", &tg.InputPeerSelf{}
+					ch.Name, ch.Type, ch.peer = i18n.T("tg.saved_messages"), "saved", &tg.InputPeerSelf{}
 				}
 			case *tg.PeerChat:
-				g := gruppi[p.ChatID]
+				g := groups[p.ChatID]
 				if g == nil {
 					continue
 				}
-				ch = Chat{-p.ChatID, g.Title, "gruppo", &tg.InputPeerChat{ChatID: g.ID}}
+				ch = Chat{-p.ChatID, g.Title, "group", &tg.InputPeerChat{ChatID: g.ID}}
 			case *tg.PeerChannel:
-				k := canali[p.ChannelID]
+				k := channels[p.ChannelID]
 				if k == nil {
 					continue
 				}
-				tipo := "canale"
+				typ := "channel"
 				if k.Megagroup {
-					tipo = "gruppo"
+					typ = "group"
 				}
-				ch = Chat{-1000000000000 - p.ChannelID, k.Title, tipo, &tg.InputPeerChannel{ChannelID: k.ID, AccessHash: k.AccessHash}}
+				ch = Chat{-1000000000000 - p.ChannelID, k.Title, typ, &tg.InputPeerChannel{ChannelID: k.ID, AccessHash: k.AccessHash}}
 			}
-			if !visti[ch.ID] {
-				visti[ch.ID] = true
+			if !seen[ch.ID] {
+				seen[ch.ID] = true
 				out = append(out, ch)
 			}
-			ultimo = ch
+			prev = ch
 			req.OffsetID = d.TopMessage
 		}
-		if finito || ultimo.peer == nil {
+		if last || prev.peer == nil {
 			break
 		}
-		req.OffsetPeer = ultimo.peer
+		req.OffsetPeer = prev.peer
 		for _, m := range msgs {
 			if m, ok := m.(*tg.Message); ok && m.ID == req.OffsetID {
 				req.OffsetDate = m.Date
@@ -350,18 +350,18 @@ func (c *Client) dialoghi(ctx context.Context) ([]Chat, error) {
 	return out, nil
 }
 
-// ElencoChat: le chat dell'account, per scegliere quella delle spese.
-func (c *Client) ElencoChat() ([]Chat, error) {
+// ListChats: the chats of the account, to choose the one of the expenses.
+func (c *Client) ListChats() ([]Chat, error) {
 	var out []Chat
-	err := c.conCtx(func(ctx context.Context) (err error) {
-		out, err = c.dialoghi(ctx)
+	err := c.withCtx(func(ctx context.Context) (err error) {
+		out, err = c.dialogs(ctx)
 		return
 	})
 	return out, err
 }
 
-func (c *Client) trovaChat(ctx context.Context, id int64) (Chat, error) {
-	chats, err := c.dialoghi(ctx)
+func (c *Client) findChat(ctx context.Context, id int64) (Chat, error) {
+	chats, err := c.dialogs(ctx)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -370,17 +370,17 @@ func (c *Client) trovaChat(ctx context.Context, id int64) (Chat, error) {
 			return ch, nil
 		}
 	}
-	return Chat{}, fmt.Errorf("non trovo la chat %d tra le tue conversazioni Telegram: sceglila di nuovo nelle impostazioni", id)
+	return Chat{}, i18n.Errorf("tg.chat_not_found", id)
 }
 
-func (c *Client) peerSpese(ctx context.Context) (tg.InputPeerClass, error) {
+func (c *Client) expensesPeer(ctx context.Context) (tg.InputPeerClass, error) {
 	if c.peer != nil {
 		return c.peer, nil
 	}
 	if c.set.Channel == 0 {
-		return nil, errors.New("non hai ancora scelto la chat delle spese: sceglila nelle impostazioni")
+		return nil, i18n.Err("tg.no_chat")
 	}
-	ch, err := c.trovaChat(ctx, c.set.Channel)
+	ch, err := c.findChat(ctx, c.set.Channel)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +390,7 @@ func (c *Client) peerSpese(ctx context.Context) (tg.InputPeerClass, error) {
 
 // ------------------------------------------------------------------ core.Telegram
 
-func messaggi(r tg.MessagesMessagesClass) []tg.MessageClass {
+func messages(r tg.MessagesMessagesClass) []tg.MessageClass {
 	switch m := r.(type) {
 	case *tg.MessagesMessages:
 		return m.Messages
@@ -402,11 +402,11 @@ func messaggi(r tg.MessagesMessagesClass) []tg.MessageClass {
 	return nil
 }
 
-// Scarica: i messaggi con id > minID, dal più vecchio.
-func (c *Client) Scarica(minID int64) ([]core.MessaggioGrezzo, error) {
-	var out []core.MessaggioGrezzo
-	err := c.conCtx(func(ctx context.Context) error {
-		peer, err := c.peerSpese(ctx)
+// Download: the messages with id > minID, oldest first.
+func (c *Client) Download(minID int64) ([]core.RawMessage, error) {
+	var out []core.RawMessage
+	err := c.withCtx(func(ctx context.Context) error {
+		peer, err := c.expensesPeer(ctx)
 		if err != nil {
 			return err
 		}
@@ -417,7 +417,7 @@ func (c *Client) Scarica(minID int64) ([]core.MessaggioGrezzo, error) {
 			if err != nil {
 				return err
 			}
-			ms := messaggi(r)
+			ms := messages(r)
 			n := 0
 			for _, mc := range ms {
 				if id := mc.GetID(); offset == 0 || id < offset {
@@ -428,7 +428,7 @@ func (c *Client) Scarica(minID int64) ([]core.MessaggioGrezzo, error) {
 					continue
 				}
 				n++
-				out = append(out, core.MessaggioGrezzo{ID: int64(m.ID), Data: oraLocale(m.Date), Testo: m.Message})
+				out = append(out, core.RawMessage{ID: int64(m.ID), Date: localTime(m.Date), Text: m.Message})
 			}
 			if len(ms) == 0 || offset <= int(minID)+1 {
 				break
@@ -440,61 +440,61 @@ func (c *Client) Scarica(minID int64) ([]core.MessaggioGrezzo, error) {
 	return out, err
 }
 
-func oraLocale(unix int) time.Time {
+func localTime(unix int) time.Time {
 	t := time.Unix(int64(unix), 0).Local()
 	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
 }
 
-// Segna aggiunge ✅/❌ in fondo ai messaggi: {msg_id: (testo attuale, segno)}.
-func (c *Client) Segna(segni map[int64][2]string) (int, error) {
-	fatti := 0
-	ids := make([]int64, 0, len(segni))
-	for id := range segni {
+// Mark adds ✅/❌ at the end of the messages: {msg_id: (current text, mark)}.
+func (c *Client) Mark(marks map[int64][2]string) (int, error) {
+	done := 0
+	ids := make([]int64, 0, len(marks))
+	for id := range marks {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	err := c.conCtx(func(ctx context.Context) error {
-		peer, err := c.peerSpese(ctx)
+	err := c.withCtx(func(ctx context.Context) error {
+		peer, err := c.expensesPeer(ctx)
 		if err != nil {
 			return err
 		}
 		for _, id := range ids {
-			testo, segno := segni[id][0], segni[id][1]
-			base := strings.TrimRight(strings.TrimRight(strings.TrimRight(testo, " \t\n"), core.SegnoEsportato+core.SegnoScartato), " \t\n")
-			nuovo := base + " " + segno
-			if nuovo == testo {
+			text, mark := marks[id][0], marks[id][1]
+			base := strings.TrimRight(strings.TrimRight(strings.TrimRight(text, " \t\n"), core.MarkExported+core.MarkRejected), " \t\n")
+			updated := base + " " + mark
+			if updated == text {
 				continue
 			}
 			req := &tg.MessagesEditMessageRequest{Peer: peer, ID: int(id)}
-			req.SetMessage(nuovo)
+			req.SetMessage(updated)
 			if _, err := c.api.MessagesEditMessage(ctx, req); err != nil && !strings.Contains(err.Error(), "MESSAGE_NOT_MODIFIED") {
 				return err
 			}
-			fatti++
+			done++
 		}
 		return nil
 	})
-	return fatti, err
+	return done, err
 }
 
-func (c *Client) Invia(testo string) error {
-	return c.conCtx(func(ctx context.Context) error {
-		peer, err := c.peerSpese(ctx)
+func (c *Client) Send(text string) error {
+	return c.withCtx(func(ctx context.Context) error {
+		peer, err := c.expensesPeer(ctx)
 		if err != nil {
 			return err
 		}
 		var b [8]byte
 		rand.Read(b[:])
-		_, err = c.api.MessagesSendMessage(ctx, &tg.MessagesSendMessageRequest{Peer: peer, Message: testo,
+		_, err = c.api.MessagesSendMessage(ctx, &tg.MessagesSendMessageRequest{Peer: peer, Message: text,
 			RandomID: int64(binary.LittleEndian.Uint64(b[:]))})
 		return err
 	})
 }
 
-func (c *Client) UltimoID() (int64, error) {
+func (c *Client) LastID() (int64, error) {
 	var id int64
-	err := c.conCtx(func(ctx context.Context) error {
-		peer, err := c.peerSpese(ctx)
+	err := c.withCtx(func(ctx context.Context) error {
+		peer, err := c.expensesPeer(ctx)
 		if err != nil {
 			return err
 		}
@@ -502,7 +502,7 @@ func (c *Client) UltimoID() (int64, error) {
 		if err != nil {
 			return err
 		}
-		for _, m := range messaggi(r) {
+		for _, m := range messages(r) {
 			id = max(id, int64(m.GetID()))
 		}
 		return nil
@@ -510,42 +510,42 @@ func (c *Client) UltimoID() (int64, error) {
 	return id, err
 }
 
-// ------------------------------------------------------------------ sessione Telethon
+// ------------------------------------------------------------------ Telethon session
 
-// importaTelethon converte la sessione SQLite di Telethon (versione Python) se non c'è ancora quella nuova.
-func (c *Client) importaTelethon() error {
-	nuova, vecchia := c.percorso(".gotd.json"), c.percorso(".session")
-	if _, err := os.Stat(nuova); err == nil {
+// importTelethon converts the SQLite session of Telethon (Python version) if the new one is not there yet.
+func (c *Client) importTelethon() error {
+	newPath, oldPath := c.path(".gotd.json"), c.path(".session")
+	if _, err := os.Stat(newPath); err == nil {
 		return nil
 	}
-	if _, err := os.Stat(vecchia); err != nil {
+	if _, err := os.Stat(oldPath); err != nil {
 		return nil
 	}
-	d, err := LeggiSessioneTelethon(vecchia)
+	d, err := ReadTelethonSession(oldPath)
 	if err != nil {
 		return err
 	}
-	return (&session.Loader{Storage: &session.FileStorage{Path: nuova}}).Save(context.Background(), d)
+	return (&session.Loader{Storage: &session.FileStorage{Path: newPath}}).Save(context.Background(), d)
 }
 
-// LeggiSessioneTelethon legge DC, indirizzo e chiave di autorizzazione dal file .session di Telethon.
-func LeggiSessioneTelethon(path string) (*session.Data, error) {
+// ReadTelethonSession reads DC, address and authorization key from Telethon's .session file.
+func ReadTelethonSession(path string) (*session.Data, error) {
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
-	var dc, porta int
-	var ind string
-	var chiave []byte
-	if err := db.QueryRow("SELECT dc_id, server_address, port, auth_key FROM sessions LIMIT 1").Scan(&dc, &ind, &porta, &chiave); err != nil {
+	var dc, port int
+	var addr string
+	var key []byte
+	if err := db.QueryRow("SELECT dc_id, server_address, port, auth_key FROM sessions LIMIT 1").Scan(&dc, &addr, &port, &key); err != nil {
 		return nil, err
 	}
-	if len(chiave) != 256 {
-		return nil, errors.New("la sessione non contiene un accesso valido")
+	if len(key) != 256 {
+		return nil, i18n.Err("tg.bad_session")
 	}
 	var k crypto.Key
-	copy(k[:], chiave)
+	copy(k[:], key)
 	id := k.WithID().ID
-	return &session.Data{DC: dc, Addr: net.JoinHostPort(ind, strconv.Itoa(porta)), AuthKey: k[:], AuthKeyID: id[:]}, nil
+	return &session.Data{DC: dc, Addr: net.JoinHostPort(addr, strconv.Itoa(port)), AuthKey: k[:], AuthKeyID: id[:]}, nil
 }
