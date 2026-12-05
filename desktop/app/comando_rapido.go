@@ -34,22 +34,28 @@ type configurazioneQR struct {
 	Categorie []string `json:"categorie"`
 }
 
+// testoQR: la configurazione che il comando rapido legge dal codice.
+func testoQR(s core.Settings, categorie []core.Categoria) string {
+	conf := configurazioneQR{V: 1, Token: s.BotToken, Chat: strconv.FormatInt(s.Channel, 10)}
+	for _, tipo := range []string{core.Spesa, core.Guadagno} { // prima le spese: sono le più frequenti
+		for _, c := range categorie {
+			// le rettifiche della revisione non sono spese da scegliere a mano
+			if c.Tipo == tipo && c.Nome != core.CatSpeseNonRegistrate && c.Nome != core.CatEntrateNonRegistrate {
+				conf.Categorie = append(conf.Categorie, c.Nome)
+			}
+		}
+	}
+	testo, _ := json.Marshal(conf)
+	return string(testo)
+}
+
 func (a *App) statoComandoRapido() (*ComandoRapido, error) {
 	s := a.svc.Settings
 	cr := &ComandoRapido{Guida: GuidaComandoRapido, Bot: s.BotUsername}
 	if s.BotToken == "" || s.Channel == 0 {
 		return cr, nil
 	}
-	conf := configurazioneQR{V: 1, Token: s.BotToken, Chat: strconv.FormatInt(s.Channel, 10)}
-	for _, tipo := range []string{core.Spesa, core.Guadagno} { // prima le spese: sono le più frequenti
-		for _, c := range a.svc.Categorie {
-			if c.Tipo == tipo {
-				conf.Categorie = append(conf.Categorie, c.Nome)
-			}
-		}
-	}
-	testo, _ := json.Marshal(conf)
-	codice, err := qr.Encode(string(testo), qr.M)
+	codice, err := qr.Encode(testoQR(s, a.svc.Categorie), qr.M)
 	if err != nil {
 		return nil, err
 	}
