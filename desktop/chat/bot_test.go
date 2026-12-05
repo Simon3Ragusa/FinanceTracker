@@ -6,18 +6,20 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"FinanceTracker/i18n"
 )
 
-// Bot API finta: nessuna chiamata a Telegram vero.
-func TestBotFinto(t *testing.T) {
-	const buono = "123456789:AAFintoFintoFintoFintoFintoFinto12345"
-	var inviato map[string]string
+// Fake Bot API: no call to the real Telegram.
+func TestFakeBot(t *testing.T) {
+	const good = "123456789:AAFintoFintoFintoFintoFintoFinto12345"
+	var sent map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/bot" + buono + "/getMe":
+		case "/bot" + good + "/getMe":
 			w.Write([]byte(`{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"Prova","username":"prova_bot"}}`))
-		case "/bot" + buono + "/sendMessage":
-			json.NewDecoder(r.Body).Decode(&inviato)
+		case "/bot" + good + "/sendMessage":
+			json.NewDecoder(r.Body).Decode(&sent)
 			w.Write([]byte(`{"ok":true,"result":{}}`))
 		default:
 			w.WriteHeader(http.StatusUnauthorized)
@@ -25,19 +27,21 @@ func TestBotFinto(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	apiBot = srv.URL
+	botAPI = srv.URL
+	i18n.Set(i18n.English)
+	defer i18n.Set(i18n.Italian)
 
-	b, err := InfoBot(buono)
+	b, err := BotInfo(good)
 	if err != nil || b.ID != 42 || b.Username != "prova_bot" {
 		t.Fatalf("InfoBot: %+v %v", b, err)
 	}
-	if _, err := InfoBot("123456789:AAAltroAltroAltroAltroAltroAltro9999"); err == nil || !strings.Contains(err.Error(), "non riconosce") {
-		t.Errorf("token rifiutato: %v", err)
+	if _, err := BotInfo("123456789:AAAltroAltroAltroAltroAltroAltro9999"); err == nil || !strings.Contains(err.Error(), "does not recognise") {
+		t.Errorf("token rejected: %v", err)
 	}
-	if _, err := InfoBot("non è un token"); err == nil {
-		t.Error("formato sbagliato accettato")
+	if _, err := BotInfo("not a token"); err == nil {
+		t.Error("wrong format accepted")
 	}
-	if err := ScriviComeBot(buono, -1001234567890, "ciao"); err != nil || inviato["chat_id"] != "-1001234567890" || inviato["text"] != "ciao" {
-		t.Errorf("ScriviComeBot: %v %v", inviato, err)
+	if err := SendAsBot(good, -1001234567890, "hello"); err != nil || sent["chat_id"] != "-1001234567890" || sent["text"] != "hello" {
+		t.Errorf("ScriviComeBot: %v %v", sent, err)
 	}
 }

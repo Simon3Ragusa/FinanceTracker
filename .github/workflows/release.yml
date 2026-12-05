@@ -1,6 +1,6 @@
-# Pubblica una release quando si carica un tag di versione:
-#   git tag -a v1.2.0 -m "Novità: ..."   &&   git push origin v1.2.0
-# Il messaggio del tag diventa la nota della release (la mostra anche l'app quando propone l'aggiornamento).
+# Publishes a release when a version tag is pushed:
+#   git tag -a v1.2.0 -m "What's new: ..."   &&   git push origin v1.2.0
+# The tag message becomes the note of the release (the app shows it too when it offers the update).
 name: Release
 
 on:
@@ -21,11 +21,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-      - run: go test ./app/... ./chat/... ./core/...   # il pacchetto principale richiede il frontend compilato
-      - name: Compila
+      - run: go test ./app/... ./chat/... ./core/...   # the main package needs the built frontend
+      - name: Build
         run: |
           V="${GITHUB_REF_NAME#v}"
-          FLAGS="-s -w -X FinanceTracker/app.Versione=$V"
+          FLAGS="-s -w -X FinanceTracker/app.Version=$V"
           wails build -clean -trimpath -ldflags "$FLAGS"
           mkdir -p ../out
           cp build/bin/FinanceTracker.exe ../out/FinanceTracker-windows.exe
@@ -43,12 +43,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-      - name: Compila
+      - name: Build
         run: |
           V="${GITHUB_REF_NAME#v}"
-          FLAGS="-s -w -X FinanceTracker/app.Versione=$V"
+          FLAGS="-s -w -X FinanceTracker/app.Version=$V"
           wails build -clean -trimpath -platform darwin/universal -ldflags "$FLAGS"
-          # firma «ad hoc» (senza certificato Apple): necessaria perché il Mac esegua l'app
+          # "ad hoc" signature (no Apple certificate): needed for the Mac to run the app
           codesign --force --deep --sign - build/bin/FinanceTracker.app
           mkdir -p ../out
           ditto -c -k --keepParent build/bin/FinanceTracker.app ../out/FinanceTracker-mac.zip
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
-      - name: Pubblica
+      - name: Publish
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd out

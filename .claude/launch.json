@@ -23,13 +23,13 @@
       "port": 34115
     },
     {
-      "name": "app-vuota",
+      "name": "app-empty",
       "runtimeExecutable": "pwsh",
       "runtimeArgs": [
         "-NoProfile",
         "-File",
         "desktop/dev.ps1",
-        "-Vuoto"
+        "-Empty"
       ],
       "port": 34115
     }

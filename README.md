@@ -1,232 +1,147 @@
 # FinanceTracker
 
-App per tenere traccia di spese e guadagni, anche scritti in una chat Telegram o con un comando rapido
-dall'iPhone. Mostra la previsione fino al prossimo stipendio, il budget, le revisioni del saldo e il confronto
-con l'estratto della banca. Funziona su **Windows** e **Mac**, e i dati restano solo sul tuo computer.
+*[Leggi in italiano](README.it.md)*
 
-## Installazione
+An app to keep track of expenses and income, also written in a Telegram chat or with an iPhone shortcut.
+It shows how much you can spend every day until the next salary, budgets, balance reviews and the comparison
+with your bank statement. It runs on **Windows** and **Mac**, in **English** or **Italian**, and the data stays
+only on your computer.
 
-Un comando, una volta sola. Dopo, l'app si aggiorna da sola: quando esce una versione nuova te lo propone.
+## Install
 
-**Mac**: apri il Terminale (⌘ spazio, «Terminale») e incolla:
+One command, once. After that the app updates itself: when a new version comes out it offers it to you.
+
+**Mac**: open the Terminal (⌘ space, "Terminal") and paste:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.sh | bash
 ```
 
-Con `| bash -s browser` installi invece la versione che si apre in Safari/Chrome, con `| bash -s entrambe` tutte e due.
+With `| bash -s browser` you install instead the version that opens in Safari/Chrome, with `| bash -s both` both of them.
 
-**Windows**: apri PowerShell (tasto Windows, «PowerShell») e incolla:
+**Windows**: open PowerShell (Windows key, "PowerShell") and paste:
 
 ```powershell
 irm https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.ps1 | iex
 ```
 
-Per avere anche la versione browser:
+To also get the browser version:
 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.ps1))) -Browser`
 
-Al primo avvio una configurazione guidata ti chiede saldo, giorno dello stipendio, categorie e spese fisse.
+At the first start a guided setup asks for the language, balance, pay day, categories and fixed expenses.
+The same command also reinstalls or repairs the app: the data is not touched.
 
-Lo stesso comando serve anche per reinstallare o riparare l'app: i dati non vengono toccati.
+> The app is not signed with an Apple or Microsoft certificate (they cost money). That is why it is installed
+> with a command instead of downloading the file from the browser: this way the system does not block it.
+> The command always downloads from the [releases](https://github.com/Simon3Ragusa/FinanceTracker/releases)
+> of this repository and checks their SHA-256 fingerprint.
 
-> L'app non è firmata con un certificato Apple o Microsoft (costano). Per questo si installa con il comando
-> e non scaricando il file dal browser: così il sistema non la blocca. Il comando scarica sempre dalle
-> [release](https://github.com/Simon3Ragusa/FinanceTracker/releases) di questo repository e ne controlla
-> l'impronta SHA-256.
+## What it does
 
-## Telegram e iPhone (facoltativo)
+- **Overview**: how much you can spend today, expenses and income of the month compared with the previous one,
+  expenses day by day or week by week, where the money goes, all the transactions with search and filters.
+- **Analysis**: several months together: month by month, categories over time, a category × month table,
+  day of the week, time of day, calendar, biggest expenses and the places where you spend most.
+- **Forecast** (salary to salary): `(balance today − fixed costs still to come − goal) ÷ days to the salary`.
+  The goal is to reach the salary with what you had before the previous one plus the amount *to put aside*.
+  The current pace counts only variable expenses (no fixed costs, no categories excluded from the charts,
+  no single expenses above the *extraordinary* threshold) and gives the expected balance at the salary.
+- **Budget**: a monthly cap, overall and/or per category, with the option to carry over what is left and an
+  alert in the chat when a category reaches a threshold.
+- **Review**: enter the real balance of the account; the app shows the difference with its estimate and can
+  record it as an adjustment. Transactions changed after a review are flagged.
+- **Compare with the bank**: open the list of transactions downloaded from your bank (CSV or Excel). The app
+  shows what is in the bank but not in the app (and adds it with one click) and the other way round.
+- **Fixed costs**: rent, subscriptions… recorded by themselves every month on the given day.
 
-1. **Collegare Telegram** (Impostazioni → Telegram): servono `api_id` e `api_hash`, che crei una volta su
-   [my.telegram.org](https://my.telegram.org) → *API development tools*. Poi fai l'accesso col tuo numero e scegli
-   la chat delle spese.
-2. **Comando rapido per iPhone**: crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) e incolla il
-   token in Impostazioni → Telegram → *Comando rapido per iPhone*. L'app crea il canale per le spese, ci aggiunge
-   il bot e ti mostra un codice QR. Poi segui la [guida al comando rapido](docs/comando-rapido.md).
+## Telegram and iPhone (optional)
 
-## Dove sono i dati
+1. **Connect Telegram** (Settings → Telegram): you need an `api_id` and `api_hash`, created once on
+   [my.telegram.org](https://my.telegram.org) → *API development tools*. Then sign in with your number and choose
+   the chat where you write your expenses.
+2. **iPhone shortcut**: create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and paste its token in
+   Settings → Telegram → *iPhone shortcut*. The app creates the expenses channel, adds the bot and shows a QR
+   code. Then follow the [shortcut guide](docs/iphone-shortcut.md).
+
+### Message format
+
+```
+Category, amount, note
+```
+
+- The category is recognised by name or alias (case does not matter): `groceries, 12.50, supermarket`.
+- The sign of the amount is ignored: the category decides whether it is an expense or income.
+- Decimals: `12.50` or `12,50`. With `;` as separator there is no ambiguity: `Groceries; 12,50; bread`
+  (the format of the iPhone shortcut).
+- Thousands: in English `1,500` and `1,500.75`; in Italian `1.500` and `1.500,75`.
+- The note is optional.
+
+**Export from Telegram** reads the new messages, shows what will be saved (with unknown categories to assign
+and invalid messages) and writes them only after your confirmation. Every message has a unique reference, so it
+can never be imported twice; *Read the whole chat again* recovers anything missing. If enabled, the messages
+are marked with ✅ (saved) or ❌ (rejected). The chat is never emptied: it is your backup.
+
+### Commands in the chat (while the app is open)
+
+`/balance`, `/budget`, `/forecast`, `/month`, `/report` (previous month), `/help`, also in Italian
+(`/saldo`, `/previsione`, `/mese`, `/aiuto`). The app answers with a 📒 message; messages starting with `/` or
+📒 are ignored by the export. It can also send the monthly report on the first day of the month, review
+reminders and budget alerts (Settings → Telegram).
+
+## Where the data is
 
 Mac: `~/Library/Application Support/FinanceTracker`. Windows: `%APPDATA%\FinanceTracker`.
-Contiene impostazioni, estratti conto, revisioni e sessione Telegram, separati dal programma: aggiornare
-o reinstallare non li tocca. Solo il tuo utente può leggerli.
+It holds settings, monthly statements, reviews and the Telegram session, separate from the program: updating
+or reinstalling does not touch it. Only your user can read it.
 
-**Backup**: a ogni avvio (al massimo uno al giorno) l'app salva uno zip di configurazione ed estratti nella
-sottocartella `backup`, tenendo gli ultimi 14. La sessione Telegram non finisce mai nei backup.
+- **Statements**: one Excel file per month (`Statement_November2026.xlsx`, or `EstrattoConto_Novembre2026.xlsx`
+  in Italian) with summary, weeks and chart. The *Transactions* sheet is the source of truth: if you fix a row
+  in Excel, the app reads the change. Keep the file closed in Excel while the app saves.
+- **Backup**: at every start (at most once a day) the app saves a zip of settings and statements in the
+  `backup` subfolder, keeping the last 14. The Telegram session never ends up in the backups.
+- **Credentials**: `api_id`/`api_hash` and the bot token are only in `settings.json`, never in the code.
+  The session file gives access to your Telegram account: do not share it.
 
-**Credenziali**: `api_id`/`api_hash` e token del bot stanno solo in `settings.json`, mai nel codice. I file di
-sessione danno accesso al tuo account Telegram: non condividerli.
+## Language
 
-## Sviluppo
+Choose it in the first setup or in Settings → General. It applies to the app, the chat messages, the new Excel
+files and the categories proposed in the first setup. Existing files keep their name and are read in either
+language; chat commands work in both.
 
-Serve Go, Node e la CLI di Wails (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
+## Development
+
+You need Go, Node and the Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
 
 ```
 cd desktop
-.\dev.ps1            # app in sviluppo su una copia dei dati finti (http://localhost:34115)
-.\dev.ps1 -Vuoto     # parte da zero, per provare la configurazione iniziale
-go test ./...        # test (il test "golden" confronta i calcoli con la vecchia versione Python)
-.\installa.ps1       # compila sul tuo PC e installa (per provare una modifica prima della release)
+.\dev.ps1                # app in development on a copy of the fake data (http://localhost:34115)
+.\dev.ps1 -Empty         # starts from scratch, to try the first setup
+go test ./...            # tests (the "golden" test compares the computations with a reference snapshot)
+.\install-local.ps1      # builds on your PC and installs (to try a change before a release)
 ```
 
-`devdata/` contiene solo dati **finti**: lo sviluppo non usa mai quelli veri.
+`devdata/` holds only **fake** data: development never uses the real one.
+The interface alone, with the fake data, runs with `npm run dev` in `desktop/frontend` (`?lang=en`, `?page=analysis`,
+`?wizard` and `?theme=dark` change what it shows).
 
-**Due modi di aprire l'app**, con lo stesso codice (`app/`) e gli stessi dati:
+**Two ways to open the app**, with the same code (`app/`) and the same data:
 
-- **Finestra** (Wails, `main.go`): l'app normale.
-- **Browser** (`web.go`, build tag `web`): un piccolo server su http://localhost:34560 che risponde solo al
-  computer stesso.
+- **Window** (Wails, `main.go`): the normal app.
+- **Browser** (`web.go`, build tag `web`): a small server on http://localhost:34560 that answers only the
+  computer itself.
 
-Una copia alla volta: un blocco sulla cartella dei dati impedisce che due copie si sovrascrivano.
+One copy at a time: a lock on the data folder prevents two copies from overwriting each other.
 
-**Pubblicare una versione**: si crea un tag con le novità e lo si carica su GitHub.
+**Texts**: the backend texts are in `desktop/i18n` (`texts_*.go`), the interface ones in
+`desktop/frontend/src/lib/texts`, always as an `[Italian, English]` pair; a missing translation fails the tests
+or the type check.
+
+**Publishing a version**: create a tag with the news and push it to GitHub.
 
 ```
-git tag -a v1.1.0 -m "Novità: ..."
+git tag -a v1.1.0 -m "What's new: ..."
 git push origin v1.1.0
 ```
 
-GitHub Actions (`.github/workflows/release.yml`) compila Windows e Mac (chip Apple e Intel) e pubblica la release
-con il file `SHA256SUMS`. Il messaggio del tag diventa la nota mostrata nell'app quando propone l'aggiornamento.
-
-## Formato dei messaggi Telegram
-
-```
-Categoria, importo, note
-```
-
-- La categoria è riconosciuta per nome o alias (maiuscole indifferenti): `spesa, 12.5, Esselunga`.
-- Il segno dell'importo è ignorato: spesa o guadagno lo decide la categoria.
-- Decimali: `12.50` oppure `12,50` (`Spesa, 12,50, pane` funziona). Con `;` come separatore non ci sono
-  ambiguità: `Spesa; 12,50; pane` (è il formato del comando rapido).
-- Migliaia: `1.500` e `1.500,75` sono millecinquecento.
-- Le note sono facoltative.
-
-## Flusso settimanale
-
-1. **Esporta e salva** legge da Telegram i messaggi successivi al segnalibro (`data/segnalibro.json`,
-   mostrato in fondo alla finestra).
-2. Si apre una finestra di conferma con il periodo trovato, i movimenti, i costi fissi da registrare,
-   le categorie sconosciute (da assegnare o scartare) e i messaggi non validi.
-3. Alla conferma i movimenti vengono scritti nell'estratto del mese giusto e **solo dopo** avanza il segnalibro.
-   Ogni messaggio ha un riferimento univoco (`TG-<id>`), quindi non può essere importato due volte.
-4. Se attivo (Impostazioni), i messaggi in chat vengono segnati con ✅ (salvato) o ❌ (scartato).
-
-**Log in chat** (Impostazioni, attivo di default): dopo ogni export, aggiunta a mano, aggiunta dal confronto
-con la banca ed eliminazione, l'app scrive in chat un messaggio che inizia con 📒 (es. "Messaggi letti: 12").
-I messaggi 📒 vengono ignorati dall'export. Se Telegram non è raggiungibile il log viene saltato in silenzio.
-
-La chat non viene mai svuotata: è il backup. **Reimporta dalla chat…** (in fondo alla finestra) rilegge
-tutta la chat e propone solo i messaggi che mancano negli estratti (es. righe cancellate o un file perso).
-
-## Andamento spese
-
-Il grafico a barre della panoramica ha due viste, scelte dal menu in alto a destra del grafico:
-**Per settimana** (totale di ogni settimana del mese) e **Per giorno** (un giorno per barra, weekend evidenziati,
-con l'importo mostrato solo sul giorno in cui hai speso di più).
-
-## Saldo del conto
-
-In Impostazioni c'è il saldo iniziale del conto con la sua data. La card **Saldo conto stimato** mostra
-saldo iniziale + guadagni − spese (costi fissi compresi) registrati dopo quella data.
-Confrontalo con il saldo reale in banca.
-
-## Modifica dei movimenti
-
-Doppio clic su un movimento (o tasto destro → **Modifica…**) per cambiarne data, categoria, importo o note.
-Il riferimento (`TG-…`, `BANK-…`) resta lo stesso, quindi un messaggio modificato non viene reimportato.
-Un costo fisso può essere modificato solo restando nel suo mese.
-
-## Revisione (checkpoint)
-
-**Correggi saldo** (barra laterale o link sotto la card *Saldo conto stimato*) o **Nuovo checkpoint**
-(pagina **Revisione**): inserisci il saldo reale a una data. L'app mostra la differenza con lo stimato e,
-se vuoi, la registra come movimento di rettifica nella categoria **Spese non registrate** (o
-**Entrate non registrate** se il saldo reale è più alto), creata al primo utilizzo. Lo snapshot
-(saldo reale, stimato, rettifica, spese/guadagni del periodo) è salvato in `data/revisioni.json`.
-
-La pagina **Revisione** mostra lo storico dei checkpoint e i movimenti successivi all'ultimo, ancora da
-revisionare. Se dopo la validazione aggiungi, modifichi o elimini movimenti precedenti, il checkpoint
-appare come **⚠ cambiato** con l'importo dello scostamento. In Panoramica i movimenti già validati hanno ✓
-accanto alla fonte.
-
-Se non fai una revisione da più di N giorni (Impostazioni, default 14; 0 = mai) in Panoramica compare un
-banner e, con l'app aperta, un promemoria in chat (al massimo uno al giorno).
-
-## Budget
-
-Pagina **Budget** (non compare in Panoramica). **Imposta budget** fissa un tetto mensile totale e/o per
-categoria (0 = nessun limite); la colonna *Media* mostra la spesa media degli ultimi 3 mesi chiusi.
-Per ogni mese vedi speso, rimanente, quanto puoi spendere al giorno e lo storico (l'esito dipende dal
-budget totale; le categorie sforate sono elencate a parte). Opzioni: **riporta l'avanzo** (o lo sforamento)
-al mese dopo, e **avviso in chat** quando una voce supera la soglia (default 80%) e quando la sfora.
-Salvato in `data/budget.json`.
-
-## Previsione (da stipendio a stipendio)
-
-Pagina **Previsione** e card **Oggi puoi spendere** in Panoramica. Il periodo va dall'ultimo stipendio al prossimo
-(giorno in Impostazioni; *automatico* = giorno dell'ultimo movimento nella categoria dello stipendio). Uno
-stipendio registrato fino a 7 giorni prima del giorno previsto apre subito il nuovo periodo.
-
-- **Puoi spendere al giorno** = (saldo stimato oggi − costi fissi ancora da addebitare nel periodo − obiettivo)
-  ÷ giorni fino al giorno prima dello stipendio (oggi compreso).
-- **Obiettivo**: arrivare allo stipendio con il saldo che avevi prima dello stipendio precedente più la cifra
-  *da mettere da parte* (Impostazioni, default 100 €): il conto deve crescere di quella cifra a ogni periodo.
-- **Per non andare in rosso**: lo stesso calcolo senza obiettivo (arrivare a 0 €).
-- **Ritmo attuale**: spesa media al giorno nel periodo, esclusi costi fissi, categorie fuori grafico e
-  *spese straordinarie* (singole spese oltre la soglia in Impostazioni, default 100 €): restano nel saldo ma non
-  vengono proiettate sui giorni successivi. Da qui il **saldo previsto** allo stipendio e l'esito
-  (🟢 obiettivo raggiunto, 🟡 niente rosso ma risparmio sotto obiettivo, 🔴 in rosso, con il giorno stimato).
-
-Il calcolo usa i movimenti registrati: se l'ultimo export è di qualche giorno fa la pagina lo segnala.
-In chat: `/previsione`.
-
-## Confronto con il mese precedente
-
-Le card Spese e Guadagni mostrano la variazione percentuale rispetto al mese prima (rossa se sfavorevole),
-la card Saldo la differenza in euro. Per il mese in corso il confronto è con lo stesso periodo del mese
-precedente (es. 1–12 ottobre contro 1–12 novembre); i dettagli sono nel tooltip.
-
-## Automazioni in chat (con l'app aperta)
-
-Ogni 2 minuti l'app controlla la chat:
-
-- **Comandi**: scrivi `/saldo`, `/budget`, `/previsione`, `/mese`, `/report` (mese precedente) o `/aiuto` e l'app risponde
-  con un messaggio 📒. I messaggi che iniziano con `/` vengono ignorati dall'export.
-- **Report mensile**: all'inizio di ogni mese, il report del mese precedente (totali e confronto, categorie
-  principali, budget, differenze rilevate in revisione, saldo a fine mese). Puoi inviarlo anche a mano dal
-  menu ⋯ → *Invia in chat il report del mese*.
-- **Promemoria di revisione** e **avvisi budget** (vedi sopra).
-
-Si attivano o disattivano in Impostazioni. Lo stato (ultimo comando letto, report già inviati, avvisi già
-dati) è in `data/stato.json`. L'esito dell'ultimo controllo è nel riquadro Telegram in basso a sinistra.
-
-## Confronto con la banca
-
-**Confronta con banca** importa l'estratto scaricato dall'home banking (`.csv` o `.xlsx`; per `.xls`
-salvalo prima come `.xlsx`). Le colonne vengono riconosciute in automatico (correggibili, la scelta viene
-ricordata) e ogni movimento bancario viene abbinato a uno registrato con lo stesso importo entro 4 giorni:
-
-- **Da registrare**: in banca ma non registrati: spuntali, scegli la categoria e vengono aggiunti
-  (fonte "Banca"). Se la descrizione contiene il nome o un alias di una categoria, viene proposta.
-- **Non in banca**: registrati ma senza riscontro: di solito contanti.
-- **Prelievi e giroconti**: ignorati, non sono spese.
-
-## Estratti conto (`Estratti/EstrattoConto_<Mese><Anno>.xlsx`, es. `EstrattoConto_Ottobre2026.xlsx`)
-
-| Foglio | Contenuto |
-|---|---|
-| **Riepilogo** | Totali (spese, guadagni, saldo, spese escluse dal grafico), totali per categoria, grafico a torta delle spese, tabella settimane × categorie |
-| **Sett 1…N** | Settimane lun–dom del mese: matrice giorni × categorie con totali + dettaglio dei singoli movimenti |
-| **Movimenti** | Tabella indicizzata di tutti i movimenti: è la fonte di verità che l'app rilegge |
-
-Riepilogo e matrici usano formule `SUMIFS` sul foglio Movimenti: se correggi una riga a mano in Excel,
-i totali si aggiornano e l'app legge la modifica. I file vanno chiusi in Excel quando l'app salva.
-
-## Configurazione (`data/`)
-
-- `categorie.json`: categorie, tipo, alias, flag "fuori grafico" (modificabili da **Categorie**).
-  Se rinomini una categoria, l'app chiede se aggiornare anche i movimenti già salvati.
-- `costi_fissi.json`: costi fissi (modificabili da **Costi fissi**). Vengono registrati a ogni export,
-  una volta per mese, quando il giorno indicato è arrivato. **Applica costi fissi** li registra subito
-  nel mese visualizzato. Se elimini un costo fisso da un mese, la riga resta a 0 € con la nota "annullato",
-  così non viene registrato di nuovo.
-- `settings.json`: cartella degli estratti, canale e credenziali Telegram (anche da **Impostazioni**).
+GitHub Actions (`.github/workflows/release.yml`) builds Windows and Mac (Apple and Intel chips) and publishes the
+release with the `SHA256SUMS` file. The tag message becomes the note shown in the app when it offers the update.

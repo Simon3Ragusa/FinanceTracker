@@ -4,70 +4,84 @@ import {app} from '../models';
 import {core} from '../models';
 import {chat} from '../models';
 
-export function AggiungiDaBanca(arg1:Array<app.DaBanca>):Promise<number>;
+export function AddFromBank(arg1:Array<app.FromBank>):Promise<number>;
 
-export function AggiungiMovimento(arg1:app.MovimentoIn):Promise<string>;
+export function AddTransaction(arg1:app.TransactionIn):Promise<string>;
 
-export function ApplicaCostiFissi(arg1:string):Promise<number>;
+export function ApplyFixedCosts(arg1:string):Promise<number>;
 
-export function ApriCartellaDati():Promise<void>;
+export function BalanceAt(arg1:string):Promise<any>;
 
-export function ApriCartellaEstratti():Promise<void>;
+export function BudgetAverages():Promise<app.BudgetAverages>;
 
-export function ApriExcel(arg1:string):Promise<void>;
+export function CheckUpdate():Promise<app.UpdateInfo>;
 
-export function CaricaFileBanca(arg1:string,arg2:Array<number>):Promise<app.FileBanca>;
+export function ChooseStatementsDir():Promise<string>;
 
-export function CompletaConfigurazione(arg1:app.ConfigurazioneIniziale):Promise<void>;
+export function CompareBank(arg1:core.MappingJSON):Promise<app.BankComparisonJSON>;
 
-export function ConfermaExport(arg1:Record<string, string>):Promise<app.EsitoExportJSON>;
+export function CompleteSetup(arg1:app.InitialSetup):Promise<void>;
 
-export function ConfrontaBanca(arg1:core.Mappatura):Promise<app.ConfrontoJSON>;
+export function ConfigureShortcut(arg1:string,arg2:boolean):Promise<app.Shortcut>;
 
-export function CreaCheckpoint(arg1:string,arg2:number,arg3:boolean,arg4:string):Promise<core.Checkpoint>;
+export function ConfirmExport(arg1:Record<string, string>):Promise<app.ExportResultJSON>;
 
-export function Dati():Promise<core.Dati>;
+export function CreateCheckpoint(arg1:string,arg2:number,arg3:boolean,arg4:string):Promise<void>;
 
-export function EliminaCheckpoint(arg1:string,arg2:boolean):Promise<void>;
+export function Data():Promise<core.Data>;
 
-export function EliminaMovimento(arg1:string,arg2:string):Promise<void>;
+export function DeleteCheckpoint(arg1:string,arg2:boolean):Promise<void>;
 
-export function EseguiAutomazioni():Promise<app.EsitoAutomazioni>;
+export function DeleteTransaction(arg1:string,arg2:string):Promise<void>;
+
+export function DisconnectShortcut():Promise<void>;
+
+export function EditTransaction(arg1:string,arg2:string,arg3:app.TransactionIn):Promise<string>;
 
 export function Info():Promise<app.Info>;
 
-export function InviaReport(arg1:string):Promise<void>;
+export function LoadBankFile(arg1:string,arg2:Array<number>):Promise<app.BankFile>;
 
-export function MedieBudget():Promise<Record<string, any>>;
+export function OpenDataDir():Promise<void>;
 
-export function ModificaMovimento(arg1:string,arg2:string,arg3:app.MovimentoIn):Promise<string>;
+export function OpenExcel(arg1:string):Promise<void>;
 
-export function PreparaExport(arg1:boolean):Promise<app.AnteprimaJSON>;
+export function OpenStatementsDir():Promise<void>;
 
-export function SaldoAl(arg1:string):Promise<any>;
+export function PrepareExport(arg1:boolean):Promise<app.PreviewJSON>;
 
-export function SalvaBudget(arg1:core.Budget):Promise<void>;
+export function Restart():Promise<void>;
 
-export function SalvaCategorie(arg1:Array<core.Categoria>,arg2:Record<string, string>):Promise<void>;
+export function RunAutomations():Promise<app.AutomationsResult>;
 
-export function SalvaCostiFissi(arg1:Array<core.CostoFisso>):Promise<void>;
+export function SaveBudget(arg1:core.BudgetJSON):Promise<void>;
 
-export function SalvaCredenzialiTelegram(arg1:string,arg2:string):Promise<void>;
+export function SaveCategories(arg1:Array<core.CategoryJSON>,arg2:Record<string, string>):Promise<void>;
 
-export function SalvaImpostazioni(arg1:app.ImpostazioniIn):Promise<void>;
+export function SaveFixedCosts(arg1:Array<core.FixedCostJSON>):Promise<void>;
 
-export function ScegliCartellaEstratti():Promise<string>;
+export function SaveSettings(arg1:app.SettingsIn):Promise<void>;
 
-export function TelegramAccedi(arg1:string):Promise<boolean>;
+export function SaveTelegramCredentials(arg1:string,arg2:string):Promise<void>;
 
-export function TelegramElencoChat():Promise<Array<chat.Chat>>;
+export function SendReport(arg1:string):Promise<void>;
 
-export function TelegramEsci():Promise<void>;
+export function SetLanguage(arg1:string):Promise<void>;
 
-export function TelegramInviaCodice(arg1:string):Promise<void>;
+export function Shortcut():Promise<app.Shortcut>;
+
+export function TelegramChats():Promise<Array<chat.Chat>>;
+
+export function TelegramChooseChat(arg1:number):Promise<void>;
+
+export function TelegramLogOut():Promise<void>;
 
 export function TelegramPassword(arg1:string):Promise<void>;
 
-export function TelegramScegliChat(arg1:number):Promise<void>;
+export function TelegramSendCode(arg1:string):Promise<void>;
 
-export function TelegramStato():Promise<chat.Stato>;
+export function TelegramSignIn(arg1:string):Promise<boolean>;
+
+export function TelegramStatus():Promise<chat.Status>;
+
+export function Update():Promise<string>;

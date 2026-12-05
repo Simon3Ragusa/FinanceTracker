@@ -1,7 +1,7 @@
 //go:build !web
 
-// Versione con finestra (Wails): quella che usi su Windows.
-// La versione server per il browser è in web.go (go build -tags web).
+// Window version (Wails): the one used on Windows and as the Mac app.
+// The server version for the browser is in web.go (go build -tags web).
 package main
 
 import (
@@ -21,39 +21,39 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// App: i metodi di app.App, esposti al frontend come window.go.main.App.*
+// App: the methods of app.App, exposed to the frontend as window.go.main.App.*
 type App struct{ *app.App }
 
-// finestra implementa app.Interfaccia con le funzioni native di Wails.
-type finestra struct{ ctx context.Context }
+// window implements app.UI with the native functions of Wails.
+type window struct{ ctx context.Context }
 
-func (f *finestra) ScegliCartella(titolo, iniziale string) (string, error) {
-	return runtime.OpenDirectoryDialog(f.ctx, runtime.OpenDialogOptions{Title: titolo, DefaultDirectory: iniziale})
+func (w *window) ChooseFolder(title, initial string) (string, error) {
+	return runtime.OpenDirectoryDialog(w.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: initial})
 }
 
-func (f *finestra) Emetti(evento string, dati any) {
-	if f.ctx != nil {
-		runtime.EventsEmit(f.ctx, evento, dati)
+func (w *window) Emit(event string, data any) {
+	if w.ctx != nil {
+		runtime.EventsEmit(w.ctx, event, data)
 	}
 }
 
-func (f *finestra) Esci() {
-	if f.ctx != nil {
-		runtime.Quit(f.ctx)
+func (w *window) Quit() {
+	if w.ctx != nil {
+		runtime.Quit(w.ctx)
 	}
 }
 
 func main() {
-	app.Modo = "finestra"
-	ui := &finestra{}
-	a := app.Nuova(ui)
-	// su Mac servono i menu standard: senza «Modifica» non funzionano ⌘C / ⌘V nei campi
-	var barra *menu.Menu
+	app.Mode = "window"
+	ui := &window{}
+	a := app.New(ui)
+	// on Mac the standard menus are needed: without "Edit" ⌘C / ⌘V do not work in the fields
+	var bar *menu.Menu
 	if goruntime.GOOS == "darwin" {
-		barra = menu.NewMenu()
-		barra.Append(menu.AppMenu())
-		barra.Append(menu.EditMenu())
-		barra.Append(menu.WindowMenu())
+		bar = menu.NewMenu()
+		bar.Append(menu.AppMenu())
+		bar.Append(menu.EditMenu())
+		bar.Append(menu.WindowMenu())
 	}
 	err := wails.Run(&options.App{
 		Title:            "FinanceTracker",
@@ -61,11 +61,11 @@ func main() {
 		Height:           860,
 		MinWidth:         1100,
 		MinHeight:        640,
-		Menu:             barra,
+		Menu:             bar,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 246, G: 246, B: 243, A: 1},
-		OnStartup:        func(ctx context.Context) { ui.ctx = ctx; app.Avvia(a) },
-		OnShutdown:       func(context.Context) { app.Chiudi(a) },
+		OnStartup:        func(ctx context.Context) { ui.ctx = ctx; app.Start(a) },
+		OnShutdown:       func(context.Context) { app.Close(a) },
 		Bind:             []interface{}{&App{a}},
 	})
 	if err != nil {

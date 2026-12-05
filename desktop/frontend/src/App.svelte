@@ -1,88 +1,98 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { CircleAlert, RotateCcw } from '@lucide/svelte'
-  import { ascolta, controllaAggiornamento, inApp, info, prepara } from './lib/api'
-  import { app, applicaTema, ricarica, ui } from './lib/stato.svelte'
+  import { listen, checkUpdate, inApp, info, prepare, setLanguage, type Info } from './lib/api'
+  import { app, applyTheme, reload, ui, type Page } from './lib/state.svelte'
+  import { i18n, systemLang, t, type Lang } from './lib/i18n.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
-  import Notifiche from './lib/components/Notifiche.svelte'
-  import Panoramica from './pages/Panoramica.svelte'
-  import Analisi from './pages/Analisi.svelte'
-  import Previsione from './pages/Previsione.svelte'
+  import Toasts from './lib/components/Toasts.svelte'
+  import Overview from './pages/Overview.svelte'
+  import Analysis from './pages/Analysis.svelte'
+  import Forecast from './pages/Forecast.svelte'
   import Budget from './pages/Budget.svelte'
-  import Revisione from './pages/Revisione.svelte'
-  import Impostazioni from './pages/Impostazioni.svelte'
+  import Review from './pages/Review.svelte'
+  import Settings from './pages/Settings.svelte'
   import Wizard from './pages/Wizard.svelte'
-  import DialogMovimento from './dialogs/DialogMovimento.svelte'
-  import DialogExport from './dialogs/DialogExport.svelte'
-  import DialogRevisione from './dialogs/DialogRevisione.svelte'
-  import DialogBudget from './dialogs/DialogBudget.svelte'
-  import DialogBanca from './dialogs/DialogBanca.svelte'
-  import DialogAggiornamento from './dialogs/DialogAggiornamento.svelte'
+  import TransactionDialog from './dialogs/TransactionDialog.svelte'
+  import ExportDialog from './dialogs/ExportDialog.svelte'
+  import ReviewDialog from './dialogs/ReviewDialog.svelte'
+  import BudgetDialog from './dialogs/BudgetDialog.svelte'
+  import BankDialog from './dialogs/BankDialog.svelte'
+  import UpdateDialog from './dialogs/UpdateDialog.svelte'
 
-  let pronto = $state(false)
+  let ready = $state(false)
 
   onMount(async () => {
-    applicaTema()
-    await prepara()
-    // la prima chiamata al backend può perdersi mentre il collegamento si apre: attesa breve e nuovo tentativo
-    const entro = <T,>(p: Promise<T>, ms: number) =>
+    applyTheme()
+    await prepare()
+    // the first call to the backend can get lost while the connection opens: short wait and new attempt
+    const within = <T,>(p: Promise<T>, ms: number) =>
       Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
-    let primo = false
+    let inf: Info | null = null
     for (let i = 0; i < 4; i++) {
-      try { primo = (await entro(info(), 2500)).primo_avvio; break } catch { /* riprovo; nel dubbio si parte normalmente */ }
+      try { inf = await within(info(), 2500); break } catch { /* again; when in doubt start normally */ }
     }
-    const p = new URLSearchParams(location.search)   // ?pagina=..&mese=..&tema=scuro (per le anteprime)
-    await ricarica(p.get('mese') ?? undefined)
-    ui.primoAvvio = primo   // dopo i dati: la configurazione iniziale parte dalle categorie predefinite
-    if (p.get('pagina')) ui.pagina = p.get('pagina') as typeof ui.pagina
-    if (p.get('tema')) { ui.scuro = p.get('tema') === 'scuro'; applicaTema() }
-    pronto = true
+    // language: the saved one; a new installation follows the system; an existing one without it stays Italian
+    const saved = inf?.language === 'it' || inf?.language === 'en' ? inf.language as Lang : null
+    const lang: Lang = saved ?? (inf?.first_run ? systemLang() : 'it')
+    i18n.lang = lang
+    document.documentElement.lang = lang
+    if (!saved && inf && inApp()) await setLanguage(lang).catch(() => {})
 
-    ascolta('automazioni', (e) => (app.automazioni = e))
-    // c'è una versione nuova? (in silenzio: senza internet non succede niente)
-    if (inApp()) controllaAggiornamento().then((a) => (app.aggiornamento = a)).catch(() => {})
-    // gli estratti possono cambiare fuori dall'app (Excel): quando la finestra torna in primo piano si rilegge
-    let ultima = Date.now()
+    const p = new URLSearchParams(location.search)   // ?page=..&month=..&theme=dark&lang=en (for the previews)
+    await reload(p.get('month') ?? undefined)
+    ui.firstRun = inf?.first_run ?? false   // after the data: the first setup starts from the default categories
+    if (p.get('page')) ui.page = p.get('page') as Page
+    if (p.get('theme')) { ui.dark = p.get('theme') === 'dark'; applyTheme() }
+    ready = true
+
+    listen('automations', (e) => (app.automations = e))
+    // is there a new version? (silently: without internet nothing happens)
+    if (inApp()) checkUpdate().then((a) => (app.update = a)).catch(() => {})
+    // the statements can change outside the app (Excel): when the window is focused again they are read again
+    let last = Date.now()
     addEventListener('focus', () => {
-      if (Date.now() - ultima > 3000 && !ui.dialogo) { ultima = Date.now(); ricarica() }
+      if (Date.now() - last > 3000 && !ui.dialog) { last = Date.now(); reload() }
     })
   })
+
+  const alreadyOpen = $derived(/già aperto|already open/i.test(app.error))
 </script>
 
-{#if ui.primoAvvio}
+{#if ui.firstRun}
   <Wizard />
 {:else}
   <div class="flex h-full">
     <Sidebar />
     <main class="min-w-0 flex-1 overflow-y-auto">
-      {#if app.dati && ui.mese && app.dati.mesi[ui.mese]}
-        {#if ui.pagina === 'panoramica'}<Panoramica />
-        {:else if ui.pagina === 'analisi'}<Analisi />
-        {:else if ui.pagina === 'previsione'}<Previsione />
-        {:else if ui.pagina === 'budget'}<Budget />
-        {:else if ui.pagina === 'revisione'}<Revisione />
-        {:else}<Impostazioni />{/if}
-      {:else if pronto && app.errore}
+      {#if app.data && ui.month && app.data.months[ui.month]}
+        {#if ui.page === 'overview'}<Overview />
+        {:else if ui.page === 'analysis'}<Analysis />
+        {:else if ui.page === 'forecast'}<Forecast />
+        {:else if ui.page === 'budget'}<Budget />
+        {:else if ui.page === 'review'}<Review />
+        {:else}<Settings />{/if}
+      {:else if ready && app.error}
         <div class="flex h-full flex-col items-center justify-center gap-3 p-10 text-center">
           <CircleAlert size={30} class="text-neg" />
-          <p class="font-medium">{app.errore.includes('già aperto') ? 'FinanceTracker è già aperto' : 'Non riesco a leggere i dati'}</p>
-          <p class="max-w-md text-sm text-muted">{app.errore}</p>
-          <button class="btn mt-2" onclick={() => ricarica()}><RotateCcw size={15} /> Riprova</button>
+          <p class="font-medium">{alreadyOpen ? t('app.already_open') : t('app.cannot_read')}</p>
+          <p class="max-w-md text-sm text-muted">{app.error}</p>
+          <button class="btn mt-2" onclick={() => reload()}><RotateCcw size={15} /> {t('ex.retry')}</button>
         </div>
       {/if}
     </main>
   </div>
 {/if}
 
-{#if ui.dialogo}
-  {#key ui.dialogo}
-    {#if ui.dialogo.tipo === 'movimento'}<DialogMovimento mov={ui.dialogo.mov} mese={ui.dialogo.mese} />
-    {:else if ui.dialogo.tipo === 'export'}<DialogExport daCapo={ui.dialogo.daCapo} />
-    {:else if ui.dialogo.tipo === 'revisione'}<DialogRevisione />
-    {:else if ui.dialogo.tipo === 'budget'}<DialogBudget />
-    {:else if ui.dialogo.tipo === 'banca'}<DialogBanca />
-    {:else if ui.dialogo.tipo === 'aggiornamento'}<DialogAggiornamento />{/if}
+{#if ui.dialog}
+  {#key ui.dialog}
+    {#if ui.dialog.kind === 'transaction'}<TransactionDialog tx={ui.dialog.tx} month={ui.dialog.month} />
+    {:else if ui.dialog.kind === 'export'}<ExportDialog fromStart={ui.dialog.fromStart} />
+    {:else if ui.dialog.kind === 'review'}<ReviewDialog />
+    {:else if ui.dialog.kind === 'budget'}<BudgetDialog />
+    {:else if ui.dialog.kind === 'bank'}<BankDialog />
+    {:else if ui.dialog.kind === 'update'}<UpdateDialog />{/if}
   {/key}
 {/if}
 
-<Notifiche />
+<Toasts />

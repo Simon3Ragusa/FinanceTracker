@@ -13,10 +13,10 @@ import (
 	"FinanceTracker/core"
 )
 
-// Una sessione Telethon FINTA (chiave casuale) creata qui: la conversione deve conservare DC, indirizzo e chiave.
-func TestImportaSessioneTelethon(t *testing.T) {
+// A FAKE Telethon session (random key) created here: the conversion must keep DC, address and key.
+func TestImportTelethonSession(t *testing.T) {
 	home := t.TempDir()
-	chiave := bytes.Repeat([]byte{7, 1, 9, 3}, 64)
+	key := bytes.Repeat([]byte{7, 1, 9, 3}, 64)
 	db, err := sql.Open("sqlite", filepath.Join(home, "sessione_finanze.session"))
 	if err != nil {
 		t.Fatal(err)
@@ -29,25 +29,25 @@ func TestImportaSessioneTelethon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec("INSERT INTO sessions VALUES (4, '149.154.167.92', 443, ?, NULL)", chiave); err != nil {
+	if _, err := db.Exec("INSERT INTO sessions VALUES (4, '149.154.167.92', 443, ?, NULL)", key); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
 
-	c := Nuovo(home, core.Settings{SessionName: "sessione_finanze", ApiID: 1, ApiHash: "x"})
-	if err := c.importaTelethon(); err != nil {
+	c := New(home, core.Settings{SessionName: "sessione_finanze", ApiID: 1, ApiHash: "x"})
+	if err := c.importTelethon(); err != nil {
 		t.Fatal(err)
 	}
 	d, err := (&session.Loader{Storage: &session.FileStorage{Path: filepath.Join(home, "sessione_finanze.gotd.json")}}).Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DC != 4 || d.Addr != "149.154.167.92:443" || !bytes.Equal(d.AuthKey, chiave) || len(d.AuthKeyID) != 8 {
-		t.Fatalf("sessione convertita male: dc=%d addr=%s", d.DC, d.Addr)
+	if d.DC != 4 || d.Addr != "149.154.167.92:443" || !bytes.Equal(d.AuthKey, key) || len(d.AuthKeyID) != 8 {
+		t.Fatalf("session converted wrongly: dc=%d addr=%s", d.DC, d.Addr)
 	}
-	// la seconda volta non riconverte (la sessione nuova ha la precedenza)
+	// the second time it does not convert again (the new session wins)
 	os.Remove(filepath.Join(home, "sessione_finanze.session"))
-	if err := c.importaTelethon(); err != nil {
+	if err := c.importTelethon(); err != nil {
 		t.Fatal(err)
 	}
 }

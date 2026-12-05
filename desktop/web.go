@@ -1,11 +1,11 @@
 //go:build web
 
-// Versione server: stessa app, aperta nel browser su http://localhost:<porta>.
-// Non usa Wails né cgo, quindi si compila per Mac anche da Windows:
+// Server version: the same app, opened in the browser at http://localhost:<port>.
+// It uses neither Wails nor cgo, so it can be built for Mac from Windows too:
 //
 //	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -tags web -o FinanceTracker-server .
 //
-// Ascolta solo su 127.0.0.1: dagli altri computer della rete non è raggiungibile.
+// It listens only on 127.0.0.1: the other computers of the network cannot reach it.
 package main
 
 import (
@@ -29,71 +29,78 @@ import (
 	"time"
 
 	"FinanceTracker/app"
+	"FinanceTracker/i18n"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// intestazione obbligatoria per le chiamate: una pagina di un altro sito non può aggiungerla
-// senza il permesso CORS (che non diamo), quindi non può usare l'app al posto tuo.
-const intestazione = "X-FinanceTracker"
+// header required on the calls: a page of another site cannot add it without the CORS permission
+// (which we never give), so it cannot use the app on your behalf.
+const header = "X-FinanceTracker"
 
 func main() {
-	porta := flag.Int("porta", 34560, "porta del server (solo su questo computer)")
-	nonAprire := flag.Bool("non-aprire", false, "non aprire il browser all'avvio")
-	riavvio := flag.Bool("riavvio", false, "riavvio dopo un aggiornamento: aspetta che la copia vecchia liberi la porta")
+	var port int
+	var noOpen, restart bool
+	flag.IntVar(&port, "port", 34560, "port of the server (only on this computer)")
+	flag.BoolVar(&noOpen, "no-open", false, "do not open the browser at start")
+	flag.BoolVar(&restart, "restart", false, "restart after an update: wait for the old copy to release the port")
+	// the names used by the first (Italian) releases, which also pass them when they update themselves
+	flag.IntVar(&port, "porta", 34560, "same as -port")
+	flag.BoolVar(&noOpen, "non-aprire", false, "same as -no-open")
+	flag.BoolVar(&restart, "riavvio", false, "same as -restart")
 	flag.Parse()
-	app.Modo = "browser"
-	indirizzo := fmt.Sprintf("http://localhost:%d", *porta)
+	app.Mode = "browser"
+	address := fmt.Sprintf("http://localhost:%d", port)
 
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *porta))
-	for i := 0; err != nil && *riavvio && i < 40; i++ {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	for i := 0; err != nil && restart && i < 40; i++ {
 		time.Sleep(250 * time.Millisecond)
-		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *porta))
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	}
-	if *riavvio {
-		*nonAprire = true // la pagina è già aperta e si ricarica da sola
+	if restart {
+		noOpen = true // the page is already open and reloads by itself
 	}
 	if err != nil {
-		// già in esecuzione (es. doppio clic sul collegamento): basta aprire il browser
-		if giaAttivo(indirizzo) {
-			fmt.Println("FinanceTracker è già aperto:", indirizzo)
-			apriBrowser(indirizzo)
+		// already running (e.g. double click on the shortcut): just open the browser
+		if alreadyRunning(address) {
+			fmt.Println(i18n.T("web.already_open"), address)
+			openBrowser(address)
 			return
 		}
-		fmt.Fprintln(os.Stderr, "Non riesco ad avviare il server:", err)
+		fmt.Fprintln(os.Stderr, i18n.T("web.cannot_start"), err)
 		os.Exit(1)
 	}
 
-	ev := &eventi{iscritti: map[chan []byte]bool{}}
-	a := app.Nuova(ev)
-	app.Avvia(a)
-	if err := app.Errore(a); errors.Is(err, app.ErrGiaAperto) {
+	ev := &events{subscribers: map[chan []byte]bool{}}
+	a := app.New(ev)
+	app.Start(a)
+	if err := app.StartError(a); errors.Is(err, app.ErrAlreadyOpen) {
 		ln.Close()
 		fmt.Fprintf(os.Stderr, "\n%s.\n", err)
 		os.Exit(1)
 	}
 
-	pagine, _ := fs.Sub(assets, "frontend/dist")
+	pages, _ := fs.Sub(assets, "frontend/dist")
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServerFS(pagine))
-	mux.HandleFunc("GET /api/eventi", ev.servi)
-	mux.HandleFunc("POST /api/{metodo}", chiamata(a))
-	srv := &http.Server{Handler: protetto(mux, *porta), ReadHeaderTimeout: 10 * time.Second}
+	mux.Handle("/", http.FileServerFS(pages))
+	mux.HandleFunc("GET /api/events", ev.serve)
+	mux.HandleFunc("POST /api/{method}", call(a))
+	srv := &http.Server{Handler: protected(mux, port), ReadHeaderTimeout: 10 * time.Second}
 
-	// chiudendo la finestra del Terminale (SIGHUP) o con Ctrl+C si chiude bene anche Telegram
-	fine := make(chan os.Signal, 1)
-	signal.Notify(fine, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// closing the Terminal window (SIGHUP) or with Ctrl+C Telegram is closed properly too
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
-		<-fine
-		app.Chiudi(a)
+		<-stop
+		app.Close(a)
 		os.Exit(0)
 	}()
 
-	fmt.Printf("\nFinanceTracker è aperto nel browser: %s\n", indirizzo)
-	fmt.Println("Lascia aperta questa finestra mentre usi l'app; chiudila per spegnerla.")
-	if !*nonAprire {
-		go apriBrowser(indirizzo)
+	fmt.Printf("\n%s %s\n", i18n.T("web.open_at"), address)
+	fmt.Println(i18n.T("web.keep_open"))
+	if !noOpen {
+		go openBrowser(address)
 	}
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(os.Stderr, err)
@@ -101,21 +108,21 @@ func main() {
 	}
 }
 
-// protetto accetta solo richieste rivolte a localhost (contro il DNS rebinding) e, per le chiamate,
-// solo dalla pagina dell'app stessa.
-func protetto(h http.Handler, porta int) http.Handler {
-	host := map[string]bool{fmt.Sprintf("localhost:%d", porta): true, fmt.Sprintf("127.0.0.1:%d", porta): true}
+// protected accepts only requests addressed to localhost (against DNS rebinding) and, for the calls,
+// only from the page of the app itself.
+func protected(h http.Handler, port int) http.Handler {
+	host := map[string]bool{fmt.Sprintf("localhost:%d", port): true, fmt.Sprintf("127.0.0.1:%d", port): true}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !host[r.Host] {
-			http.Error(w, "host non permesso", http.StatusForbidden)
+			http.Error(w, "host not allowed", http.StatusForbidden)
 			return
 		}
 		if o := r.Header.Get("Origin"); o != "" && !host[strings.TrimPrefix(o, "http://")] {
-			http.Error(w, "origine non permessa", http.StatusForbidden)
+			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodPost && r.Header.Get(intestazione) != "1" {
-			http.Error(w, "richiesta non permessa", http.StatusForbidden)
+		if r.Method == http.MethodPost && r.Header.Get(header) != "1" {
+			http.Error(w, "request not allowed", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -124,105 +131,112 @@ func protetto(h http.Handler, porta int) http.Handler {
 	})
 }
 
-// chiamata esegue un metodo esportato di app.App: corpo = array JSON degli argomenti,
-// risposta = {"risultato": ...} oppure {"errore": "..."}.
-func chiamata(a *app.App) http.HandlerFunc {
+// call runs an exported method of app.App: body = JSON array of the arguments,
+// answer = {"result": ...} or {"error": "..."}.
+func call(a *app.App) http.HandlerFunc {
 	v := reflect.ValueOf(a)
-	tipoErrore := reflect.TypeFor[error]()
+	errorType := reflect.TypeFor[error]()
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		rispondi := func(stato int, corpo any) {
-			w.WriteHeader(stato)
-			json.NewEncoder(w).Encode(corpo)
+		reply := func(status int, body any) {
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(body)
 		}
-		m := v.MethodByName(r.PathValue("metodo"))
+		name := r.PathValue("method")
+		m := v.MethodByName(name)
 		if !m.IsValid() {
-			rispondi(http.StatusNotFound, map[string]string{"errore": "azione sconosciuta"})
+			reply(http.StatusNotFound, map[string]string{"error": i18n.T("web.unknown_action")})
 			return
 		}
-		var grezzi []json.RawMessage
-		corpo, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
-		if err == nil && len(corpo) > 0 {
-			err = json.Unmarshal(corpo, &grezzi)
+		var raw []json.RawMessage
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err == nil && len(body) > 0 {
+			err = json.Unmarshal(body, &raw)
 		}
 		t := m.Type()
-		if err != nil || len(grezzi) != t.NumIn() {
-			rispondi(http.StatusBadRequest, map[string]string{"errore": "argomenti non validi"})
+		if err != nil || len(raw) != t.NumIn() {
+			reply(http.StatusBadRequest, map[string]string{"error": i18n.T("web.bad_arguments")})
 			return
 		}
 		args := make([]reflect.Value, t.NumIn())
 		for i := range args {
 			p := reflect.New(t.In(i))
-			if err := json.Unmarshal(grezzi[i], p.Interface()); err != nil {
-				rispondi(http.StatusBadRequest, map[string]string{"errore": "argomento non valido: " + err.Error()})
+			if err := json.Unmarshal(raw[i], p.Interface()); err != nil {
+				reply(http.StatusBadRequest, map[string]string{"error": i18n.T("web.bad_argument", err.Error())})
 				return
 			}
 			args[i] = p.Elem()
 		}
 		defer func() {
 			if p := recover(); p != nil {
-				rispondi(http.StatusInternalServerError, map[string]string{"errore": fmt.Sprint("errore interno: ", p)})
+				reply(http.StatusInternalServerError, map[string]string{"error": i18n.T("web.internal", fmt.Sprint(p))})
 			}
 		}()
 		out := m.Call(args)
-		if n := len(out); n > 0 && t.Out(n-1) == tipoErrore {
+		if n := len(out); n > 0 && t.Out(n-1) == errorType {
 			if e := out[n-1]; !e.IsNil() {
-				rispondi(http.StatusOK, map[string]string{"errore": e.Interface().(error).Error()})
+				reply(http.StatusOK, map[string]string{"error": e.Interface().(error).Error()})
 				return
 			}
 			out = out[:n-1]
 		}
-		var ris any
+		var res any
 		if len(out) > 0 {
-			ris = out[0].Interface()
+			res = out[0].Interface()
 		}
-		rispondi(http.StatusOK, map[string]any{"risultato": ris})
+		answer := map[string]any{"result": res}
+		if name == "Info" {
+			// a page of the first (Italian) releases still open during an update waits for this
+			// to see the new version and reload itself
+			answer["risultato"] = map[string]string{"versione": app.Version}
+		}
+		reply(http.StatusOK, answer)
 	}
 }
 
-// eventi implementa app.Interfaccia per il browser: gli eventi arrivano alla pagina con Server-Sent Events.
-type eventi struct {
-	mu       sync.Mutex
-	iscritti map[chan []byte]bool
+// events implements app.UI for the browser: the events reach the page with Server-Sent Events.
+type events struct {
+	mu          sync.Mutex
+	subscribers map[chan []byte]bool
 }
 
-func (e *eventi) ScegliCartella(string, string) (string, error) { return "", app.ErrNonDisponibile }
+func (e *events) ChooseFolder(string, string) (string, error) { return "", app.ErrNotAvailable }
 
-func (e *eventi) Esci() { os.Exit(0) }
+func (e *events) Quit() { os.Exit(0) }
 
-func (e *eventi) Emetti(evento string, dati any) {
-	b, err := json.Marshal(dati)
+func (e *events) Emit(event string, data any) {
+	b, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
-	msg := []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", evento, b))
+	msg := []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", event, b))
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for c := range e.iscritti {
+	for c := range e.subscribers {
 		select {
 		case c <- msg:
-		default: // pagina lenta o chiusa: si salta
+		default: // slow or closed page: skipped
 		}
 	}
 }
 
-func (e *eventi) servi(w http.ResponseWriter, r *http.Request) {
+func (e *events) serve(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming non supportato", http.StatusInternalServerError)
+		http.Error(w, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	c := make(chan []byte, 8)
 	e.mu.Lock()
-	e.iscritti[c] = true
+	e.subscribers[c] = true
 	e.mu.Unlock()
-	defer func() { e.mu.Lock(); delete(e.iscritti, c); e.mu.Unlock() }()
-	fmt.Fprint(w, ": collegato\n\n")
+	defer func() { e.mu.Lock(); delete(e.subscribers, c); e.mu.Unlock() }()
+	fmt.Fprint(w, ": connected\n\n")
 	fl.Flush()
-	battito := time.NewTicker(30 * time.Second)
-	defer battito.Stop()
+	beat := time.NewTicker(30 * time.Second)
+	defer beat.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
@@ -230,16 +244,16 @@ func (e *eventi) servi(w http.ResponseWriter, r *http.Request) {
 		case msg := <-c:
 			w.Write(msg)
 			fl.Flush()
-		case <-battito.C:
+		case <-beat.C:
 			fmt.Fprint(w, ": .\n\n")
 			fl.Flush()
 		}
 	}
 }
 
-func giaAttivo(indirizzo string) bool {
+func alreadyRunning(address string) bool {
 	cl := http.Client{Timeout: 2 * time.Second}
-	r, err := cl.Get(indirizzo + "/")
+	r, err := cl.Get(address + "/")
 	if err != nil {
 		return false
 	}
@@ -247,7 +261,7 @@ func giaAttivo(indirizzo string) bool {
 	return r.StatusCode == http.StatusOK
 }
 
-func apriBrowser(url string) {
+func openBrowser(url string) {
 	time.Sleep(300 * time.Millisecond)
 	switch goruntime.GOOS {
 	case "darwin":
