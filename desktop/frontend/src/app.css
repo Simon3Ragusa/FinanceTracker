@@ -1,0 +1,138 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* classi di stato composte nel codice (es. `bg-${stato}`): Tailwind non le vede, le generiamo qui */
+@source inline("{bg,text}-{pos,neg,warn}{,-soft}");
+
+/* Token di colore: chiaro di default, scuro con la classe .dark su <html>.
+   Gli stessi valori sono in src/lib/tema.ts per i grafici. */
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f1f0ec;
+  --line: #e6e4de;
+  --line-strong: #d6d3cb;
+  --fg: #1b1a17;
+  --fg-2: #55534c;
+  --muted: #8a877e;
+  --accent: #2f6fd6;
+  --accent-soft: #e8f0fc;
+  --pos: #1f9d55;
+  --pos-soft: #e6f5ec;
+  --neg: #d93b3b;
+  --neg-soft: #fcebea;
+  --warn: #c98500;
+  --warn-soft: #fdf3dc;
+  --shadow: 0 1px 2px rgb(20 20 15 / 0.04), 0 2px 8px rgb(20 20 15 / 0.04);
+}
+.dark {
+  --bg: #111110;
+  --surface: #1a1a19;
+  --surface-2: #232321;
+  --line: #2a2a28;
+  --line-strong: #3a3a37;
+  --fg: #f0efec;
+  --fg-2: #c3c2b7;
+  --muted: #8b897f;
+  --accent: #4b8fe8;
+  --accent-soft: #1b2a40;
+  --pos: #3cc45f;
+  --pos-soft: #16301e;
+  --neg: #f06b6a;
+  --neg-soft: #3a1d1c;
+  --warn: #f1b324;
+  --warn-soft: #3a2e12;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-pos: var(--pos);
+  --color-pos-soft: var(--pos-soft);
+  --color-neg: var(--neg);
+  --color-neg-soft: var(--neg-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --shadow-card: var(--shadow);
+}
+
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+input, textarea { user-select: text; }
+
+/* cifre allineate in colonna ovunque ci siano importi */
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
+
+/* ---- controlli dei moduli */
+.campo {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.campo:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.campo:disabled { opacity: .55; }
+select.campo { appearance: none; padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a877e' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; }
+.dark .campo { color-scheme: dark; }
+.etichetta { display: block; font-size: 12px; font-weight: 500; color: var(--fg-2); margin-bottom: 5px; }
+.aiuto { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 10px; padding: 7px 14px; font-size: 14px; font-weight: 500;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  transition: background .15s, opacity .15s; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-primario { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn-primario:hover:not(:disabled) { background: var(--fg); opacity: .88; }
+.btn-pericolo { color: var(--neg); border-color: transparent; background: transparent; }
+.btn-pericolo:hover:not(:disabled) { background: var(--neg-soft); }
+.btn-pericolo-pieno { background: var(--neg); color: #fff; border-color: var(--neg); }
+.btn-pericolo-pieno:hover:not(:disabled) { background: var(--neg); opacity: .88; }
+.btn-testo { border-color: transparent; background: transparent; color: var(--fg-2); }
+.btn-piccolo { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+
+.interruttore { position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--line-strong);
+  transition: background .15s; flex-shrink: 0; }
+.interruttore::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px;
+  background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.interruttore[aria-checked="true"] { background: var(--accent); }
+.interruttore[aria-checked="true"]::after { transform: translateX(14px); }
+
+@keyframes entra { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes sfuma { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gira { to { transform: rotate(360deg); } }
+.gira { animation: gira 1s linear infinite; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid var(--bg); }
+::-webkit-scrollbar-track { background: transparent; }

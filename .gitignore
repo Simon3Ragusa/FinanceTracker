@@ -1,0 +1,25 @@
+# dati personali: stanno in %APPDATA%\FinanceTracker, mai nel repository
+data/
+!devdata/data/
+data (vecchio)/
+Estratti/
+!devdata/Estratti/
+Estratti (vecchio)/
+backup/
+*.session
+*.session-journal
+errori.log
+*.tmp
+*.tmp.xlsx
+~$*
+
+# vecchio script con credenziali scritte nel codice
+script_vecchio_telegram.py
+
+# build dell'app (desktop/build/ contiene anche icone e manifest, quelli sì nel repository)
+desktop/build/bin/
+desktop/frontend/dist/
+node_modules/
+
+# pacchetti da condividere (generati da desktop/pacchetto.ps1)
+dist/

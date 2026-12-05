@@ -1,0 +1,19 @@
+{
+  "api_id": 0,
+  "api_hash": "",
+  "channel": 0,
+  "session_name": "sessione_finanze",
+  "bookmark_file": "data/segnalibro.json",
+  "output_dir": "Estratti",
+  "segna_esportati": false,
+  "log_in_chat": false,
+  "saldo_iniziale": 980.0,
+  "saldo_iniziale_data": "2025-12-01T00:00",
+  "comandi_chat": false,
+  "report_mensile": false,
+  "promemoria_revisione_giorni": 14,
+  "giorno_stipendio": 0,
+  "categoria_stipendio": "Stipendio",
+  "obiettivo_risparmio": 100.0,
+  "soglia_straordinaria": 100.0
+}

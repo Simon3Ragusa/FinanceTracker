@@ -1,0 +1,11 @@
+{
+  "totale": 1600.0,
+  "categorie": {
+    "Spesa": 340.0,
+    "Cibo fuori": 160.0,
+    "Uscite/Svago": 220.0,
+    "Trasporti/viaggi": 100.0
+  },
+  "riporta_avanzo": false,
+  "soglia_avviso": 80
+}

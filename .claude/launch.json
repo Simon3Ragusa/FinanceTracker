@@ -1,0 +1,37 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "design",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "desktop/frontend",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "app",
+      "runtimeExecutable": "pwsh",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-File",
+        "desktop/dev.ps1"
+      ],
+      "port": 34115
+    },
+    {
+      "name": "app-vuota",
+      "runtimeExecutable": "pwsh",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-File",
+        "desktop/dev.ps1",
+        "-Vuoto"
+      ],
+      "port": 34115
+    }
+  ]
+}

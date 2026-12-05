@@ -1,0 +1,28 @@
+[
+  {
+    "data": "2026-09-30T21:00",
+    "saldo_reale": 4850.12,
+    "saldo_stimato": 4864.72,
+    "rettifica": -14.6,
+    "rettifica_rif": "ADJ-c9862f38",
+    "spese": 14250.28,
+    "guadagni": 18135.0,
+    "n_movimenti": 389,
+    "note": "contanti non segnati",
+    "creato_il": "2026-12-03T17:46",
+    "id": "c9862f38"
+  },
+  {
+    "data": "2026-11-01T10:00",
+    "saldo_reale": 4993.1,
+    "saldo_stimato": 4993.1,
+    "rettifica": 0.0,
+    "rettifica_rif": "",
+    "spese": 1547.02,
+    "guadagni": 1690.0,
+    "n_movimenti": 36,
+    "note": "",
+    "creato_il": "2026-12-03T17:46",
+    "id": "8012aa17"
+  }
+]
