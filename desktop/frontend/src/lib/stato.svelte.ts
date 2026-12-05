@@ -1,7 +1,7 @@
 // Stato condiviso dell'interfaccia (rune di Svelte 5).
 import type { Dati, Movimento } from './tipi'
 import { CHIARO, SCURO } from './tema'
-import { caricaDati, type EsitoAutomazioni } from './api'
+import { caricaDati, type Aggiornamento, type EsitoAutomazioni } from './api'
 
 export type Pagina = 'panoramica' | 'analisi' | 'previsione' | 'budget' | 'revisione' | 'impostazioni'
 
@@ -11,6 +11,7 @@ export type Dialogo =
   | { tipo: 'revisione' }
   | { tipo: 'budget' }
   | { tipo: 'banca' }
+  | { tipo: 'aggiornamento' }
 
 const temaSalvato = localStorage.getItem('tema')
 const scuroIniziale = temaSalvato ? temaSalvato === 'scuro' : matchMedia('(prefers-color-scheme: dark)').matches
@@ -28,6 +29,7 @@ export const app = $state({
   dati: null as Dati | null,
   errore: '',
   automazioni: null as EsitoAutomazioni | null,
+  aggiornamento: null as Aggiornamento | null,
 })
 
 export function tema() {

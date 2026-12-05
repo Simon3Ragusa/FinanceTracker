@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { CircleAlert, RotateCcw } from '@lucide/svelte'
-  import { ascolta, info, prepara } from './lib/api'
+  import { ascolta, controllaAggiornamento, inApp, info, prepara } from './lib/api'
   import { app, applicaTema, ricarica, ui } from './lib/stato.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
   import Notifiche from './lib/components/Notifiche.svelte'
@@ -17,6 +17,7 @@
   import DialogRevisione from './dialogs/DialogRevisione.svelte'
   import DialogBudget from './dialogs/DialogBudget.svelte'
   import DialogBanca from './dialogs/DialogBanca.svelte'
+  import DialogAggiornamento from './dialogs/DialogAggiornamento.svelte'
 
   let pronto = $state(false)
 
@@ -38,6 +39,8 @@
     pronto = true
 
     ascolta('automazioni', (e) => (app.automazioni = e))
+    // c'è una versione nuova? (in silenzio: senza internet non succede niente)
+    if (inApp()) controllaAggiornamento().then((a) => (app.aggiornamento = a)).catch(() => {})
     // gli estratti possono cambiare fuori dall'app (Excel): quando la finestra torna in primo piano si rilegge
     let ultima = Date.now()
     addEventListener('focus', () => {
@@ -77,7 +80,8 @@
     {:else if ui.dialogo.tipo === 'export'}<DialogExport daCapo={ui.dialogo.daCapo} />
     {:else if ui.dialogo.tipo === 'revisione'}<DialogRevisione />
     {:else if ui.dialogo.tipo === 'budget'}<DialogBudget />
-    {:else if ui.dialogo.tipo === 'banca'}<DialogBanca />{/if}
+    {:else if ui.dialogo.tipo === 'banca'}<DialogBanca />
+    {:else if ui.dialogo.tipo === 'aggiornamento'}<DialogAggiornamento />{/if}
   {/key}
 {/if}
 

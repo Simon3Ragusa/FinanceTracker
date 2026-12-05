@@ -1,0 +1,76 @@
+# Pubblica una release quando si carica un tag di versione:
+#   git tag -a v1.2.0 -m "Novità: ..."   &&   git push origin v1.2.0
+# Il messaggio del tag diventa la nota della release (la mostra anche l'app quando propone l'aggiornamento).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: desktop/go.mod, cache-dependency-path: desktop/go.sum }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+      - run: go test ./...
+      - name: Compila
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          FLAGS="-s -w -X FinanceTracker/app.Versione=$V"
+          wails build -clean -trimpath -ldflags "$FLAGS"
+          mkdir -p ../out
+          cp build/bin/FinanceTracker.exe ../out/FinanceTracker-windows.exe
+          go build -tags web -trimpath -ldflags "$FLAGS" -o ../out/FinanceTracker-server-windows.exe .
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/*, if-no-files-found: error }
+
+  mac:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: desktop/go.mod, cache-dependency-path: desktop/go.sum }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+      - name: Compila
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          FLAGS="-s -w -X FinanceTracker/app.Versione=$V"
+          wails build -clean -trimpath -platform darwin/universal -ldflags "$FLAGS"
+          # firma «ad hoc» (senza certificato Apple): necessaria perché il Mac esegua l'app
+          codesign --force --deep --sign - build/bin/FinanceTracker.app
+          mkdir -p ../out
+          ditto -c -k --keepParent build/bin/FinanceTracker.app ../out/FinanceTracker-mac.zip
+          CGO_ENABLED=0 GOARCH=arm64 go build -tags web -trimpath -ldflags "$FLAGS" -o ../out/FinanceTracker-server-mac-arm64 .
+          CGO_ENABLED=0 GOARCH=amd64 go build -tags web -trimpath -ldflags "$FLAGS" -o ../out/FinanceTracker-server-mac-intel .
+          codesign --force --sign - ../out/FinanceTracker-server-mac-arm64 ../out/FinanceTracker-server-mac-intel
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: out/*, if-no-files-found: error }
+
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Pubblica
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" * --verify-tag --title "FinanceTracker ${GITHUB_REF_NAME#v}" --notes-from-tag

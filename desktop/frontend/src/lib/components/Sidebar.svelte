@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChartNoAxesColumn, ChartSpline, Landmark, ListChecks, Moon, PiggyBank, Send, Settings, Sun, TrendingUp } from '@lucide/svelte'
+  import { ArrowDownToLine, ChartNoAxesColumn, ChartSpline, Landmark, ListChecks, Moon, PiggyBank, Send, Settings, Sun, TrendingUp } from '@lucide/svelte'
   import { applicaTema, app, ui, type Pagina } from '../stato.svelte'
   import { euro, giornoMese } from '../formato'
   import icona from '../../assets/icona.png'
@@ -54,6 +54,13 @@
   </button>
 
   <div class="mt-auto flex flex-col gap-0.5">
+    {#if app.aggiornamento?.disponibile}
+      <button class="mb-2 flex items-center gap-2.5 rounded-xl bg-accent-soft px-3 py-2.5 text-left text-xs text-accent transition hover:opacity-85"
+        onclick={() => (ui.dialogo = { tipo: 'aggiornamento' })}>
+        <ArrowDownToLine size={16} class="shrink-0" />
+        <span><span class="block font-medium">Versione {app.aggiornamento.ultima} disponibile</span>Clicca per aggiornare</span>
+      </button>
+    {/if}
     {#if auto?.errore}
       <div class="mb-2 rounded-xl bg-neg-soft px-3 py-2 text-xs text-neg" title={auto.errore}>
         Messaggi in chat non inviati: {auto.errore.length > 70 ? auto.errore.slice(0, 70) + '…' : auto.errore}
