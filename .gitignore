@@ -23,3 +23,6 @@ node_modules/
 
 # pacchetti da condividere (generati da desktop/pacchetto.ps1)
 dist/
+
+# cache di compilazione locale (fuori dal disco C:)
+.cache/

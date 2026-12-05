@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-      - run: go test ./...
+      - run: go test ./app/... ./chat/... ./core/...   # il pacchetto principale richiede il frontend compilato
       - name: Compila
         run: |
           V="${GITHUB_REF_NAME#v}"
