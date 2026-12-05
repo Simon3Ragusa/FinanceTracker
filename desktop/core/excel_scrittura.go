@@ -210,13 +210,14 @@ func ScriviMese(path string, am AnnoMese, movimenti []Movimento, categorie []Cat
 		return w.err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	tmp := strings.TrimSuffix(path, ".xlsx") + ".tmp.xlsx"
 	if err := f.SaveAs(tmp); err != nil {
 		return err
 	}
+	os.Chmod(tmp, 0o600) // dati personali: leggibili solo dall'utente
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return FileBloccato{filepath.Base(path)}

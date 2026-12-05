@@ -658,7 +658,12 @@ func (a *App) CaricaFileBanca(nome string, contenuto []byte) (*FileBanca, error)
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	path := filepath.Join(dir, filepath.Base(nome))
+	// del nome conta solo l'estensione (il formato): il resto arriva dall'interfaccia e non si usa
+	ext := strings.ToLower(filepath.Ext(nome))
+	if len(ext) < 2 || len(ext) > 6 || strings.ContainsAny(ext, `/\:`) {
+		ext = ".csv"
+	}
+	path := filepath.Join(dir, "estratto"+ext)
 	if err := os.WriteFile(path, contenuto, 0o600); err != nil {
 		return nil, err
 	}
@@ -916,7 +921,7 @@ func (a *App) ApriExcel(mese string) error {
 }
 
 func (a *App) ApriCartellaEstratti() error {
-	os.MkdirAll(a.svc.OutputDir(), 0o755)
+	os.MkdirAll(a.svc.OutputDir(), 0o700)
 	return apri(a.svc.OutputDir())
 }
 

@@ -42,11 +42,11 @@ func (a *Archivio) BackupGiornaliero(s Settings, oggi time.Time) (string, error)
 	if len(file) == 0 {
 		return "", nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	tmp := strings.TrimSuffix(dest, ".zip") + ".tmp"
-	out, err := os.Create(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err
 	}

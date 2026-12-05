@@ -269,7 +269,7 @@ func leggiJSON(path string, v any) (bool, error) {
 
 // scriviJSON scrive in modo atomico (file temporaneo + rinomina), indentato come Python.
 func scriviJSON(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	var buf bytes.Buffer
@@ -280,7 +280,7 @@ func scriviJSON(path string, v any) error {
 		return err
 	}
 	tmp := strings.TrimSuffix(path, filepath.Ext(path)) + ".tmp"
-	if err := os.WriteFile(tmp, bytes.TrimRight(buf.Bytes(), "\n"), 0o644); err != nil {
+	if err := os.WriteFile(tmp, bytes.TrimRight(buf.Bytes(), "\n"), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
