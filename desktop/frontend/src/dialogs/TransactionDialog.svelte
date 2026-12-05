@@ -4,7 +4,7 @@
   import { EXPENSE, INCOME, SOURCE_FIXED, type Transaction, type TxType } from '../lib/types'
   import { addTransaction, deleteTransaction, editTransaction } from '../lib/api'
   import { app, run, ui } from '../lib/state.svelte'
-  import { nowISO, shortDate, euro, amountField, parseAmount, decimalSep } from '../lib/format'
+  import { nowISO, shortDate, euro, amountField, parseAmount, decimalSep, monthName, capitalize } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
   import { sourceLabel } from '../lib/labels'
   import Modal from '../lib/components/Modal.svelte'
@@ -51,8 +51,30 @@
   const validated = $derived(!!last && (tx ? tx.date <= last.date : false))
   const before = $derived(!!last && `${day}T${hour}` <= last.date)
 
+  // a date far from the others (typo in the year, wrong month) would create a month by mistake: ask first
+  const known = Object.keys(d.months).sort()
+  const nextMonthEnd = (() => {
+    const [y, m] = d.today.slice(0, 7).split('-').map(Number)
+    const n = new Date(y, m + 1, 1) // first day of the month after the next one
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`
+  })()
+  const unusual = $derived.by((): '' | 'future' | 'past' => {
+    const m = day.slice(0, 7)
+    if (fixed || m === origMonth || known.includes(m)) return ''
+    if (m >= nextMonthEnd) return 'future'
+    if (known.length && m < known[0]) return 'past'
+    return ''
+  })
+  let warnedFor = $state('') // the day the warning was shown for: the next save goes ahead
+  const warning = $derived(!!unusual && warnedFor === day)
+  const monthLabel = $derived(`${capitalize(monthName(Number(day.slice(5, 7))))} ${day.slice(0, 4)}`)
+
   async function save() {
     if (!valid || busy) return
+    if (unusual && warnedFor !== day) {
+      warnedFor = day
+      return
+    }
     busy = true
     const data = { date: `${day}T${hour || '12:00'}`, category, amount: value, note }
     const r = tx
@@ -125,6 +147,12 @@
         <span>{t(tx ? 'tx.in_review_edit' : 'tx.in_review_add', shortDate(last!.date))}</span>
       </div>
     {/if}
+    {#if warning}
+      <div class="flex gap-2.5 rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-fg-2" role="alert">
+        <TriangleAlert size={17} class="mt-px shrink-0 text-warn" />
+        <span>{t(unusual === 'future' ? 'tx.unusual_future' : 'tx.unusual_past', monthLabel)}</span>
+      </div>
+    {/if}
     <button type="submit" class="hidden" aria-hidden="true"></button>
   </form>
 
@@ -140,7 +168,7 @@
     {/if}
     {#if !confirming}
       <button class="btn btn-text" onclick={close}>{t('common.cancel')}</button>
-      <button class="btn btn-primary" disabled={!valid || busy} onclick={save}>{tx ? t('common.save') : t('tx.record')}</button>
+      <button class="btn btn-primary" disabled={!valid || busy} onclick={save}>{warning ? t('tx.save_anyway') : tx ? t('common.save') : t('tx.record')}</button>
     {/if}
   {/snippet}
 </Modal>

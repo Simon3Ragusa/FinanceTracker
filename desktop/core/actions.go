@@ -1,8 +1,11 @@
 package core
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -27,9 +30,21 @@ func (s *Service) forget(ym YearMonth) {
 	s.mu.Unlock()
 }
 
+// write saves the month; a month left without transactions loses its file, so it is no longer listed.
 func (s *Service) write(ym YearMonth, txs []Transaction) error {
-	defer s.forget(ym)
-	return WriteMonth(MonthFile(s.OutputDir(), ym), ym, txs, s.Categories, time.Now())
+	path := MonthFile(s.OutputDir(), ym)
+	defer func() {
+		s.mu.Lock()
+		delete(s.cache, path)
+		s.mu.Unlock()
+	}()
+	if len(txs) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return WriteMonth(path, ym, txs, s.Categories, time.Now())
 }
 
 // Log writes in the chat (in the background, in order) if enabled: a network error blocks nothing.
