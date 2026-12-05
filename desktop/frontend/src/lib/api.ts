@@ -137,6 +137,36 @@ export async function caricaFileBanca(file: File): Promise<FileBanca> {
 export const confrontaBanca = (m: Mappatura) => chiama<Confronto>('ConfrontaBanca', m)
 export const aggiungiDaBanca = (scelti: { rif: string; categoria: string; note: string }[]) => chiama<number>('AggiungiDaBanca', scelti)
 
+/** Apre un indirizzo internet nel browser (nella finestra Wails i link normali non escono dall'app). */
+export function apriLink(url: string) {
+  const rt = (window as any).runtime
+  if (modoAttivo === 'finestra' && rt?.BrowserOpenURL) rt.BrowserOpenURL(url)
+  else window.open(url, '_blank', 'noopener')
+}
+
+// ---- aggiornamenti
+export interface Aggiornamento { attuale: string; ultima: string; disponibile: boolean; note: string; pagina: string; supportato: boolean }
+export const controllaAggiornamento = () => chiama<Aggiornamento>('ControllaAggiornamento')
+export const aggiorna = () => chiama<string>('Aggiorna')
+export const riavvia = () => chiama<void>('Riavvia')
+/** Versione browser: aspetta che il server riparta con la versione nuova, poi ricarica la pagina. */
+export async function attendiRiavvio(versione: string) {
+  for (let i = 0; i < 120; i++) {
+    await new Promise((ok) => setTimeout(ok, 500))
+    try {
+      const r = await fetch('/api/Info', { method: 'POST', headers: { 'X-FinanceTracker': '1' }, body: '[]' })
+      if (r.ok && (await r.json()).risultato?.versione === versione) { location.reload(); return }
+    } catch { /* ancora spento */ }
+  }
+  location.reload()
+}
+
+// ---- comando rapido per iPhone
+export interface ComandoRapido { configurato: boolean; bot: string; qr: string; guida: string }
+export const comandoRapido = () => chiama<ComandoRapido>('ComandoRapido')
+export const configuraComandoRapido = (token: string, nuovoCanale: boolean) => chiama<ComandoRapido>('ConfiguraComandoRapido', token, nuovoCanale)
+export const scollegaComandoRapido = () => chiama<void>('ScollegaComandoRapido')
+
 // ---- varie
 export interface EsitoAutomazioni { quando: string; inviati: string[]; errore: string }
 export const eseguiAutomazioni = () => chiama<EsitoAutomazioni | null>('EseguiAutomazioni')

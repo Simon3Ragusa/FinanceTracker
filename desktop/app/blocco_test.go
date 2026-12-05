@@ -3,9 +3,11 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestUnaSolaCopia(t *testing.T) {
+	attesaBlocco = 200 * time.Millisecond
 	home := t.TempDir()
 	f, err := bloccaDati(home)
 	if err != nil {

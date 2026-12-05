@@ -8,6 +8,7 @@
   import { impostazioniIn } from '../../lib/impostazioni'
   import { app, avvisa, esegui } from '../../lib/stato.svelte'
   import Interruttore from '../../lib/components/Interruttore.svelte'
+  import ComandoRapido from './ComandoRapido.svelte'
 
   let stato = $state<StatoTelegram | null>(null)
   let occupato = $state(false)
@@ -167,6 +168,7 @@
       {@render interruttore('comandi_chat', 'Rispondi ai comandi in chat', 'Scrivi /saldo, /budget, /previsione, /mese, /aiuto e l’app risponde (mentre è aperta).')}
       {@render interruttore('report_mensile', 'Report a inizio mese', 'Il riepilogo del mese appena chiuso, il primo giorno del mese.')}
     </div>
+    <ComandoRapido chat={stato.chat} onchat={aggiorna} />
     <button class="mt-3 text-xs text-muted hover:underline" onclick={() => (cambiaCredenziali = true)}>Cambia api_id / api_hash</button>
   {/if}
 {/if}

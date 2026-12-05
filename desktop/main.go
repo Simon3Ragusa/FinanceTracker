@@ -37,7 +37,14 @@ func (f *finestra) Emetti(evento string, dati any) {
 	}
 }
 
+func (f *finestra) Esci() {
+	if f.ctx != nil {
+		runtime.Quit(f.ctx)
+	}
+}
+
 func main() {
+	app.Modo = "finestra"
 	ui := &finestra{}
 	a := app.Nuova(ui)
 	// su Mac servono i menu standard: senza «Modifica» non funzionano ⌘C / ⌘V nei campi

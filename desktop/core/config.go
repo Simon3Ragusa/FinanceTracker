@@ -47,6 +47,8 @@ type Settings struct {
 	CategoriaStipendio        string  `json:"categoria_stipendio"`
 	ObiettivoRisparmio        float64 `json:"obiettivo_risparmio"`
 	SogliaStraordinaria       float64 `json:"soglia_straordinaria"`
+	BotToken                  string  `json:"bot_token,omitempty"` // bot del comando rapido per iPhone (BotFather)
+	BotUsername               string  `json:"bot_username,omitempty"`
 }
 
 func SettingsPredefinite() Settings {

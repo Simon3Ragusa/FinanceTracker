@@ -1,54 +1,91 @@
 # FinanceTracker
 
-App desktop per tenere traccia di spese e guadagni (anche scritti in una chat Telegram), con previsione
-fino al prossimo stipendio, budget, revisioni del saldo e confronto con l'estratto della banca.
+App per tenere traccia di spese e guadagni, anche scritti in una chat Telegram o con un comando rapido
+dall'iPhone. Mostra la previsione fino al prossimo stipendio, il budget, le revisioni del saldo e il confronto
+con l'estratto della banca. Funziona su **Windows** e **Mac**, e i dati restano solo sul tuo computer.
 
-Scritta in Go + Wails + Svelte (cartella `desktop/`): un solo `FinanceTracker.exe`, niente da installare.
-Fino a dicembre 2026 era un'app Python/PyQt: il codice è nella cronologia git.
+## Installazione
 
-## Avvio
+Un comando, una volta sola. Dopo, l'app si aggiorna da sola: quando esce una versione nuova te lo propone.
 
-Collegamento **FinanceTracker** sul Desktop → `%LOCALAPPDATA%\Programs\FinanceTracker\FinanceTracker.exe`.
-Al primo avvio su un computer nuovo parte una configurazione guidata (saldo, stipendio, categorie…).
+**Mac**: apri il Terminale (⌘ spazio, «Terminale») e incolla:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.sh | bash
+```
+
+Con `| bash -s browser` installi invece la versione che si apre in Safari/Chrome, con `| bash -s entrambe` tutte e due.
+
+**Windows**: apri PowerShell (tasto Windows, «PowerShell») e incolla:
+
+```powershell
+irm https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.ps1 | iex
+```
+
+Per avere anche la versione browser:
+`& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Simon3Ragusa/FinanceTracker/main/install.ps1))) -Browser`
+
+Al primo avvio una configurazione guidata ti chiede saldo, giorno dello stipendio, categorie e spese fisse.
+
+Lo stesso comando serve anche per reinstallare o riparare l'app: i dati non vengono toccati.
+
+> L'app non è firmata con un certificato Apple o Microsoft (costano). Per questo si installa con il comando
+> e non scaricando il file dal browser: così il sistema non la blocca. Il comando scarica sempre dalle
+> [release](https://github.com/Simon3Ragusa/FinanceTracker/releases) di questo repository e ne controlla
+> l'impronta SHA-256.
+
+## Telegram e iPhone (facoltativo)
+
+1. **Collegare Telegram** (Impostazioni → Telegram): servono `api_id` e `api_hash`, che crei una volta su
+   [my.telegram.org](https://my.telegram.org) → *API development tools*. Poi fai l'accesso col tuo numero e scegli
+   la chat delle spese.
+2. **Comando rapido per iPhone**: crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) e incolla il
+   token in Impostazioni → Telegram → *Comando rapido per iPhone*. L'app crea il canale per le spese, ci aggiunge
+   il bot e ti mostra un codice QR. Poi segui la [guida al comando rapido](docs/comando-rapido.md).
+
+## Dove sono i dati
+
+Mac: `~/Library/Application Support/FinanceTracker`. Windows: `%APPDATA%\FinanceTracker`.
+Contiene impostazioni, estratti conto, revisioni e sessione Telegram, separati dal programma: aggiornare
+o reinstallare non li tocca. Solo il tuo utente può leggerli.
+
+**Backup**: a ogni avvio (al massimo uno al giorno) l'app salva uno zip di configurazione ed estratti nella
+sottocartella `backup`, tenendo gli ultimi 14. La sessione Telegram non finisce mai nei backup.
+
+**Credenziali**: `api_id`/`api_hash` e token del bot stanno solo in `settings.json`, mai nel codice. I file di
+sessione danno accesso al tuo account Telegram: non condividerli.
 
 ## Sviluppo
 
-Serve Go, Node e la CLI di Wails (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`).
+Serve Go, Node e la CLI di Wails (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
 
 ```
 cd desktop
 .\dev.ps1            # app in sviluppo su una copia dei dati finti (http://localhost:34115)
 .\dev.ps1 -Vuoto     # parte da zero, per provare la configurazione iniziale
 go test ./...        # test (il test "golden" confronta i calcoli con la vecchia versione Python)
-.\installa.ps1       # compila e aggiorna l'exe usato dal collegamento sul Desktop
-.\pacchetto.ps1      # crea lo zip per Mac
+.\installa.ps1       # compila sul tuo PC e installa (per provare una modifica prima della release)
 ```
-
-### Due modi di aprire l'app (Windows e Mac)
-
-- **Finestra** (Wails, `main.go`): l'app normale.
-- **Browser** (`web.go`, build tag `web`): un piccolo server su http://localhost:34560 che risponde solo al computer stesso.
-  Non usa cgo, quindi si compila per Mac anche da Windows.
-
-Stesso codice (`app/`) e stessi dati. Una copia alla volta: un blocco sulla cartella dei dati impedisce che due copie
-si sovrascrivano.
-
-- Windows: `.\installa.ps1 -Browser` aggiunge anche il collegamento «FinanceTracker (browser)».
-- Mac: `.\pacchetto.ps1` crea `dist\FinanceTracker-mac.zip`, con la versione browser già compilata (chip Apple e Intel)
-  e i sorgenti per compilare l'app sul Mac. Istruzioni per chi lo usa: `desktop/mac/LEGGIMI.md`.
 
 `devdata/` contiene solo dati **finti**: lo sviluppo non usa mai quelli veri.
 
-## Dove sono i dati
+**Due modi di aprire l'app**, con lo stesso codice (`app/`) e gli stessi dati:
 
-I tuoi dati stanno in `%APPDATA%\FinanceTracker` (impostazioni, estratti conto, revisioni, sessione Telegram),
-separati dal programma: puoi aggiornare o sostituire l'exe senza toccarli.
+- **Finestra** (Wails, `main.go`): l'app normale.
+- **Browser** (`web.go`, build tag `web`): un piccolo server su http://localhost:34560 che risponde solo al
+  computer stesso.
 
-**Backup**: a ogni avvio (al massimo uno al giorno) l'app salva uno zip di configurazione ed estratti in
-`%APPDATA%\FinanceTracker\backup`, tenendo gli ultimi 14. La sessione Telegram non finisce mai nei backup.
+Una copia alla volta: un blocco sulla cartella dei dati impedisce che due copie si sovrascrivano.
 
-**Credenziali Telegram**: solo in `settings.json`, mai nel codice. I file di sessione danno accesso al tuo
-account: non condividerli.
+**Pubblicare una versione**: si crea un tag con le novità e lo si carica su GitHub.
+
+```
+git tag -a v1.1.0 -m "Novità: ..."
+git push origin v1.1.0
+```
+
+GitHub Actions (`.github/workflows/release.yml`) compila Windows e Mac (chip Apple e Intel) e pubblica la release
+con il file `SHA256SUMS`. Il messaggio del tag diventa la nota mostrata nell'app quando propone l'aggiornamento.
 
 ## Formato dei messaggi Telegram
 
@@ -58,7 +95,9 @@ Categoria, importo, note
 
 - La categoria è riconosciuta per nome o alias (maiuscole indifferenti): `spesa, 12.5, Esselunga`.
 - Il segno dell'importo è ignorato: spesa o guadagno lo decide la categoria.
-- Decimali: `12.50`, oppure `12,50` (`Spesa, 12,50, pane` funziona), oppure usa `;` come separatore: `Spesa; 12,50; pane`.
+- Decimali: `12.50` oppure `12,50` (`Spesa, 12,50, pane` funziona). Con `;` come separatore non ci sono
+  ambiguità: `Spesa; 12,50; pane` (è il formato del comando rapido).
+- Migliaia: `1.500` e `1.500,75` sono millecinquecento.
 - Le note sono facoltative.
 
 ## Flusso settimanale

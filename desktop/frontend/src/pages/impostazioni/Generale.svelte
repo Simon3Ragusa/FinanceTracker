@@ -3,6 +3,7 @@
   import { impostazioniIn } from '../../lib/impostazioni'
   import { app, esegui } from '../../lib/stato.svelte'
   import { importoCampo, leggiImporto } from '../../lib/formato'
+  import Versione from './Versione.svelte'
 
   const d = $derived(app.dati!)
   const s = app.dati!.impostazioni
@@ -84,4 +85,5 @@
   <div class="flex justify-end border-t border-line pt-4">
     <button class="btn btn-primario" disabled={!valido || occupato} onclick={salva}>Salva</button>
   </div>
+  <Versione />
 </div>

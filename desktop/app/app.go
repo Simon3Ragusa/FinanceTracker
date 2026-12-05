@@ -24,6 +24,8 @@ type Interfaccia interface {
 	ScegliCartella(titolo, iniziale string) (string, error)
 	// Emetti manda un evento al frontend (es. esito delle automazioni in chat).
 	Emetti(evento string, dati any)
+	// Esci chiude il programma (dopo un aggiornamento, per riaprire la versione nuova).
+	Esci()
 }
 
 // ErrNonDisponibile: azione che richiede la finestra nativa (nel browser non c'è).
@@ -50,6 +52,7 @@ func Nuova(ui Interfaccia) *App { return &App{ui: ui} }
 
 // Avvia legge i dati e fa partire backup e automazioni (funzione, non metodo: non va esposta al frontend).
 func Avvia(a *App) {
+	pulisciVecchio()
 	// finestra e versione browser usano gli stessi dati: una sola copia aperta alla volta
 	if a.blocco, a.err = bloccaDati(core.HomeDir()); a.err != nil {
 		return
@@ -77,6 +80,7 @@ func Errore(a *App) error { return a.err }
 func Chiudi(a *App) {
 	if a.blocco != nil {
 		defer a.blocco.Close()
+		a.blocco = nil
 	}
 	if a.tg != nil {
 		a.tg.Chiudi()
@@ -103,7 +107,7 @@ type Info struct {
 }
 
 func (a *App) Info() Info {
-	i := Info{Cartella: core.HomeDir(), PrimoAvvio: a.primo, Versione: "2.0"}
+	i := Info{Cartella: core.HomeDir(), PrimoAvvio: a.primo, Versione: Versione}
 	if a.svc != nil {
 		i.Estratti = a.svc.OutputDir()
 	}

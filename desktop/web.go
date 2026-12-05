@@ -41,10 +41,19 @@ const intestazione = "X-FinanceTracker"
 func main() {
 	porta := flag.Int("porta", 34560, "porta del server (solo su questo computer)")
 	nonAprire := flag.Bool("non-aprire", false, "non aprire il browser all'avvio")
+	riavvio := flag.Bool("riavvio", false, "riavvio dopo un aggiornamento: aspetta che la copia vecchia liberi la porta")
 	flag.Parse()
+	app.Modo = "browser"
 	indirizzo := fmt.Sprintf("http://localhost:%d", *porta)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *porta))
+	for i := 0; err != nil && *riavvio && i < 40; i++ {
+		time.Sleep(250 * time.Millisecond)
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *porta))
+	}
+	if *riavvio {
+		*nonAprire = true // la pagina è già aperta e si ricarica da sola
+	}
 	if err != nil {
 		// già in esecuzione (es. doppio clic sul collegamento): basta aprire il browser
 		if giaAttivo(indirizzo) {
@@ -178,6 +187,8 @@ type eventi struct {
 }
 
 func (e *eventi) ScegliCartella(string, string) (string, error) { return "", app.ErrNonDisponibile }
+
+func (e *eventi) Esci() { os.Exit(0) }
 
 func (e *eventi) Emetti(evento string, dati any) {
 	b, err := json.Marshal(dati)
