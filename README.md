@@ -136,6 +136,14 @@ One copy at a time: a lock on the data folder prevents two copies from overwriti
 `desktop/frontend/src/lib/texts`, always as an `[Italian, English]` pair; a missing translation fails the tests
 or the type check.
 
+**How a change is made**: `main` must always be ready to release.
+
+1. Create a branch for the change (`git switch -c fix/short-name`), work and test on the fake data.
+2. Push the branch and open a pull request towards `main`.
+3. GitHub Actions (`.github/workflows/ci.yml`) runs type check, build, vet and tests. Merge only when it is green.
+4. When `main` has enough news, publish a version (below). Version numbers: `1.1.1` for a fix, `1.2.0` for
+   something new, `2.0.0` for a change that breaks something (for example a different data format).
+
 **Publishing a version**: create a tag with the news and push it to GitHub.
 
 ```
