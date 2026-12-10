@@ -179,7 +179,8 @@ Copyright © 2026 the FinanceTracker authors. FinanceTracker is free software: y
 the terms of the [GNU General Public License v3.0](LICENSE). It is distributed in the hope that it will be useful,
 but **without any warranty**; see the license for details.
 
-The app icon (`docs/assets/logo.svg`) is original artwork, released under the same license.
+The app icon (`docs/assets/logo.svg`) is not covered by the GPL: it is the "T-rex" emoji by [OpenMoji](https://openmoji.org),
+with an added eye, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 **Not financial advice.** The forecast, the budgets and every figure in the app are estimates computed from the
 transactions you record. They are not financial, tax or investment advice: check your real balance with your

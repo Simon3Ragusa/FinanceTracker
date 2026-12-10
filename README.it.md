@@ -145,7 +145,8 @@ Copyright © 2026 gli autori di FinanceTracker. FinanceTracker è software liber
 termini della [GNU General Public License v3.0](LICENSE). È distribuito nella speranza che sia utile, ma **senza
 alcuna garanzia**; i dettagli sono nella licenza.
 
-L'icona dell'app (`docs/assets/logo.svg`) è un disegno originale, rilasciato con la stessa licenza.
+L'icona dell'app (`docs/assets/logo.svg`) non rientra nella GPL: è l'emoji "T-rex" di [OpenMoji](https://openmoji.org),
+con un occhio aggiunto, distribuita con licenza [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 **Non è consulenza finanziaria.** La previsione, i budget e ogni cifra dell'app sono stime calcolate dai movimenti
 che registri. Non sono consulenza finanziaria, fiscale o di investimento: prima di decidere controlla il saldo
