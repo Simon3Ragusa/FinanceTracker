@@ -36,7 +36,7 @@ export const settings = {
   'rep.public': ['La legge solo lo sviluppatore, ma non serve scrivere importi, nomi o altri dati personali: descrivi il problema.', 'Only the developer reads it, but there is no need to write amounts, names or other personal data: describe the problem.'],
   'rep.preview': ['Verrà inviato esattamente questo:', 'Exactly this will be sent:'],
   'rep.send': ['Invia', 'Send'],
-  'rep.sent': ['Segnalazione inviata: grazie! Il bot ti risponderà su Telegram quando l’avrà registrata.', 'Report sent: thank you! The bot will answer you on Telegram once it has recorded it.'],
+  'rep.sent': ['Segnalazione inviata: grazie! Viene registrata entro circa mezz’ora (a volte di più): il bot ti risponderà su Telegram con il numero.', 'Report sent: thank you! It is recorded within about half an hour (sometimes longer): the bot will answer you on Telegram with its number.'],
   'beta.taps_left': ['Ancora {0} clic…', '{0} more taps…'],
   'beta.unlocked': ['Opzione nascosta sbloccata', 'Hidden option unlocked'],
   'beta.title': ['Ricevi le versioni di prova', 'Get the test versions'],
