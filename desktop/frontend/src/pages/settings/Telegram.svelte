@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { CircleCheck, LoaderCircle, LogOut, MessageCircle, Search } from '@lucide/svelte'
+  import { CircleCheck, LoaderCircle, LogOut, MessageCircle, Search, ShieldAlert } from '@lucide/svelte'
   import {
     inApp, saveTelegramCredentials, saveSettings, telegramSignIn, telegramChats, telegramLogOut, telegramSendCode,
     telegramPassword, telegramChooseChat, telegramStatus, type TelegramChat, type TelegramStatus,
@@ -124,6 +124,7 @@
           <button class="btn btn-primary" disabled={code.replace(/\D/g, '').length < 5 || busy}>{t('tg.sign_in')}</button>
           <button type="button" class="btn btn-text" onclick={() => (step = 'phone')}>{t('tg.change_number')}</button>
         </form>
+        <p class="mt-2 flex items-start gap-1.5 text-xs text-warn"><ShieldAlert size={14} class="mt-px shrink-0" /> {t('tg.code_secret')}</p>
       {:else}
         <p class="mt-1 text-[13px] text-fg-2">{t('tg.two_step')}</p>
         <form class="mt-3 flex gap-2" onsubmit={(e) => { e.preventDefault(); sendPassword() }}>

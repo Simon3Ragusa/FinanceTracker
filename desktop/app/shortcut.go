@@ -12,10 +12,13 @@ import (
 	"FinanceTracker/i18n"
 )
 
-// Guide to the shortcut (recipe and link to add it to the iPhone), in the language of the app.
-func shortcutGuide() string {
-	return "https://github.com/" + Repository + "/blob/main/docs/" + i18n.T("doc.shortcut")
+// docURL: a guide in docs/ on GitHub, in the language of the app (key: its file name per language).
+func docURL(key string) string {
+	return "https://github.com/" + Repository + "/blob/main/docs/" + i18n.T(key)
 }
+
+// Guide to the shortcut (recipe and link to add it to the iPhone), in the language of the app.
+func shortcutGuide() string { return docURL("doc.shortcut") }
 
 type Shortcut struct {
 	Configured bool   `json:"configured"`

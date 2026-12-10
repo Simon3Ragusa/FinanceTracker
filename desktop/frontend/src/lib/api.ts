@@ -61,10 +61,11 @@ export async function loadData(): Promise<Data> {
   return structuredClone(snapshot) as unknown as Data
 }
 
-export interface Info { data_dir: string; statements_dir: string; first_run: boolean; version: string; language: string; reports: boolean }
+export interface Info { data_dir: string; statements_dir: string; first_run: boolean; version: string; language: string; reports: boolean; safety: string }
 export const info = (): Promise<Info> => inApp() ? call('Info')
   : Promise.resolve({ data_dir: '(preview)', statements_dir: '(preview)', first_run: new URLSearchParams(location.search).has('wizard'),
-    version: 'preview', language: new URLSearchParams(location.search).get('lang') ?? '', reports: true })
+    version: 'preview', language: new URLSearchParams(location.search).get('lang') ?? '', reports: true,
+    safety: 'https://github.com/Simon3Ragusa/FinanceTracker/blob/main/docs/sicurezza.md' })
 export const setLanguage = (lang: string) => inApp() ? call<void>('SetLanguage', lang) : Promise.resolve()
 
 // ---- transactions

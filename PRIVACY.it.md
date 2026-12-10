@@ -3,7 +3,8 @@
 **Italiano** · [English](PRIVACY.md)
 
 FinanceTracker è un programma che gira sul tuo computer. Non ha account, server propri né statistiche d'uso.
-Questa pagina dice quali dati escono dal tuo computer, dove vanno e cosa puoi fare.
+Questa pagina dice quali dati escono dal tuo computer, dove vanno e cosa puoi fare. Le regole per tenerli al
+sicuro sono in [Sicurezza e buon uso](docs/sicurezza.md).
 
 ## Dati che restano sul tuo computer
 

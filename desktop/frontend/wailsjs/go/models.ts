@@ -206,6 +206,7 @@ export namespace app {
 	    version: string;
 	    language: string;
 	    reports: boolean;
+	    safety: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Info(source);
@@ -219,6 +220,7 @@ export namespace app {
 	        this.version = source["version"];
 	        this.language = source["language"];
 	        this.reports = source["reports"];
+	        this.safety = source["safety"];
 	    }
 	}
 	export class ReportIn {

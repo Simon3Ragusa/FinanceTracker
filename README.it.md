@@ -128,6 +128,7 @@ I tuoi dati restano sul tuo computer. Qualcosa esce solo in questi casi:
 
 Le release sono compilate da GitHub Actions a partire dal codice del tag; l'installer controlla lo SHA-256 di ogni file.
 Dettagli, e come far cancellare una segnalazione: [Privacy](PRIVACY.it.md).
+Le poche regole per tenere al sicuro il tuo account Telegram e i tuoi dati: [Sicurezza e buon uso](docs/sicurezza.md).
 
 ## Lingua
 

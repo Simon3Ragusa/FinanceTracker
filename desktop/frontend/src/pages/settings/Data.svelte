@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { FolderOpen } from '@lucide/svelte'
+  import { FolderOpen, ShieldAlert } from '@lucide/svelte'
   import { openDataDir, openStatementsDir, info, mode, saveSettings, chooseStatementsDir, type Info } from '../../lib/api'
   import { settingsIn } from '../../lib/settings'
   import { app, notify, run } from '../../lib/state.svelte'
@@ -66,6 +66,7 @@
       <button class="btn btn-small shrink-0" onclick={() => open(openDataDir)}><FolderOpen size={14} /> {t('data.open')}</button>
     </div>
     <p class="hint">{t('data.backup_hint')}</p>
+    <p class="mt-2 flex items-start gap-1.5 text-xs text-warn"><ShieldAlert size={14} class="mt-px shrink-0" /> {t('data.secret_hint')}</p>
   </div>
 
   {#if inf}<p class="text-xs text-muted">FinanceTracker {inf.version}</p>{/if}

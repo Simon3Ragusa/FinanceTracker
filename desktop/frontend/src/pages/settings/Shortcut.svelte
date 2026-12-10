@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { LoaderCircle, Smartphone, Unlink } from '@lucide/svelte'
+  import { LoaderCircle, ShieldAlert, Smartphone, Unlink } from '@lucide/svelte'
   import { openLink, shortcut, configureShortcut, disconnectShortcut, type Shortcut } from '../../lib/api'
   import { notify } from '../../lib/state.svelte'
   import { t } from '../../lib/i18n.svelte'
@@ -60,6 +60,7 @@
     <div class="mt-3">
       <div class="text-[13px] text-fg-2">
         <div>Bot: <span class="font-medium text-fg">@{sc.bot}</span></div>
+        <p class="mt-2 flex items-start gap-1.5 text-xs text-warn"><ShieldAlert size={14} class="mt-px shrink-0" /> {t('sc.secret')}</p>
         <p class="mt-2">{t('sc.manual')} <button class="text-accent hover:underline" onclick={() => openLink(sc!.guide)}>{t('sc.guide')}</button>.</p>
         <button class="btn btn-small mt-3" disabled={busy} onclick={disconnect}><Unlink size={14} /> {t('sc.disconnect')}</button>
       </div>

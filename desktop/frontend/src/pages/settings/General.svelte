@@ -7,6 +7,7 @@
   import { INCOME } from '../../lib/types'
   import Version from './Version.svelte'
   import Report from './Report.svelte'
+  import Safety from './Safety.svelte'
 
   const d = $derived(app.data!)
   const s = app.data!.settings
@@ -100,5 +101,6 @@
     <button class="btn btn-primary" disabled={!valid || busy} onclick={save}>{t('common.save')}</button>
   </div>
   <Version />
+  <Safety />
   <Report />
 </div>

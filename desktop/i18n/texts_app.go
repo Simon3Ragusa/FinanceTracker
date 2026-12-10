@@ -54,6 +54,7 @@ func init() {
 
 		// iPhone shortcut
 		"doc.shortcut":      {"comando-rapido.md", "iphone-shortcut.md"},
+		"doc.safety":        {"sicurezza.md", "safety.md"},
 		"bot.channel_title": {"Spese FinanceTracker", "FinanceTracker expenses"},
 		"bot.connected":     {"Comando rapido collegato: le spese dall'iPhone arriveranno qui.", "Shortcut connected: the expenses from the iPhone will arrive here."},
 		"bot.cannot_write":  {"il bot è nella chat ma non riesce a scriverci (%v): controlla che sia amministratore", "the bot is in the chat but cannot write there (%v): check that it is an admin"},

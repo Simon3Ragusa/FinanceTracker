@@ -110,10 +110,12 @@ type Info struct {
 	Version       string `json:"version"`
 	Language      string `json:"language"` // "" = not chosen yet (the interface uses the system's)
 	Reports       bool   `json:"reports"`  // the problem reports can be sent
+	Safety        string `json:"safety"`   // guide "Safety and good use", in the language of the app
 }
 
 func (a *App) Info() Info {
-	i := Info{DataDir: core.HomeDir(), FirstRun: a.firstRun, Version: Version, Reports: reportsEnabled()}
+	i := Info{DataDir: core.HomeDir(), FirstRun: a.firstRun, Version: Version, Reports: reportsEnabled(),
+		Safety: docURL("doc.safety")}
 	if a.svc != nil {
 		i.StatementsDir = a.svc.OutputDir()
 		i.Language = a.svc.Settings.Language

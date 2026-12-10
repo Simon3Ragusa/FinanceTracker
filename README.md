@@ -128,6 +128,7 @@ Your data stays on your computer. Something leaves it only in these cases:
 
 Releases are built by GitHub Actions from the tagged code; the installer checks the SHA-256 of every file.
 Details, and how to have a report deleted: [Privacy](PRIVACY.md).
+The few rules to keep your Telegram account and your data safe: [Safety and good use](docs/safety.md).
 
 ## Language
 
