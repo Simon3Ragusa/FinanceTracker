@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- FinanceTracker provisional icon: a piggy bank with a coin. Original artwork, GPL-3.0 like the code. -->
+  <circle cx="290" cy="236" r="176" fill="#EAE7DA"/>
+  <g stroke="#4B2B26" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <!-- legs -->
+    <path d="M150 340 V418 H196 V350" fill="#93A64A"/>
+    <path d="M300 352 V418 H346 V340" fill="#A9BC59"/>
+    <!-- tail -->
+    <path d="M94 262 C58 246 48 292 76 296 C100 299 100 268 74 270" fill="none"/>
+    <!-- ear (behind the body) -->
+    <path d="M312 196 L334 140 L374 204 Z" fill="#93A64A"/>
+    <!-- body -->
+    <ellipse cx="250" cy="282" rx="160" ry="116" fill="#A9BC59"/>
+    <!-- coin slot -->
+    <path d="M196 206 H262" fill="none"/>
+    <!-- snout -->
+    <ellipse cx="408" cy="288" rx="32" ry="44" fill="#BFD06E"/>
+    <!-- coin -->
+    <circle cx="229" cy="96" r="42" fill="#F2C14E"/>
+    <path d="M229 76 V116" fill="none" stroke-width="14"/>
+  </g>
+  <g fill="#4B2B26">
+    <circle cx="344" cy="248" r="11"/>
+    <circle cx="400" cy="276" r="6"/>
+    <circle cx="400" cy="300" r="6"/>
+  </g>
+</svg>
