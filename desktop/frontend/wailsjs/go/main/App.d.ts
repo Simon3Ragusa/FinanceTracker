@@ -50,15 +50,13 @@ export function OpenStatementsDir():Promise<void>;
 
 export function PrepareExport(arg1:boolean):Promise<app.PreviewJSON>;
 
-export function Restart():Promise<void>;
-
-export function RunAutomations():Promise<app.AutomationsResult>;
-
 export function ReportPreview(arg1:app.ReportIn):Promise<string>;
 
 export function ReportProblem(arg1:app.ReportIn):Promise<void>;
 
-export function SetBetaUpdates(arg1:boolean):Promise<void>;
+export function Restart():Promise<void>;
+
+export function RunAutomations():Promise<app.AutomationsResult>;
 
 export function SaveBudget(arg1:core.BudgetJSON):Promise<void>;
 
@@ -71,6 +69,8 @@ export function SaveSettings(arg1:app.SettingsIn):Promise<void>;
 export function SaveTelegramCredentials(arg1:string,arg2:string):Promise<void>;
 
 export function SendReport(arg1:string):Promise<void>;
+
+export function SetBetaUpdates(arg1:boolean):Promise<void>;
 
 export function SetLanguage(arg1:string):Promise<void>;
 

@@ -94,14 +94,6 @@ export function PrepareExport(arg1) {
   return window['go']['main']['App']['PrepareExport'](arg1);
 }
 
-export function Restart() {
-  return window['go']['main']['App']['Restart']();
-}
-
-export function RunAutomations() {
-  return window['go']['main']['App']['RunAutomations']();
-}
-
 export function ReportPreview(arg1) {
   return window['go']['main']['App']['ReportPreview'](arg1);
 }
@@ -110,8 +102,12 @@ export function ReportProblem(arg1) {
   return window['go']['main']['App']['ReportProblem'](arg1);
 }
 
-export function SetBetaUpdates(arg1) {
-  return window['go']['main']['App']['SetBetaUpdates'](arg1);
+export function Restart() {
+  return window['go']['main']['App']['Restart']();
+}
+
+export function RunAutomations() {
+  return window['go']['main']['App']['RunAutomations']();
 }
 
 export function SaveBudget(arg1) {
@@ -136,6 +132,10 @@ export function SaveTelegramCredentials(arg1, arg2) {
 
 export function SendReport(arg1) {
   return window['go']['main']['App']['SendReport'](arg1);
+}
+
+export function SetBetaUpdates(arg1) {
+  return window['go']['main']['App']['SetBetaUpdates'](arg1);
 }
 
 export function SetLanguage(arg1) {

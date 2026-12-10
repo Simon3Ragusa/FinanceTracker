@@ -225,20 +225,6 @@ export namespace app {
 	        this.beta_updates = source["beta_updates"];
 	    }
 	}
-	export class ReportIn {
-	    description: string;
-	    technical: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ReportIn(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.description = source["description"];
-	        this.technical = source["technical"];
-	    }
-	}
 	export class SettingsIn {
 	    initial_balance: number;
 	    initial_balance_date: string;
@@ -381,6 +367,20 @@ export namespace app {
 		    }
 		    return a;
 		}
+	}
+	export class ReportIn {
+	    description: string;
+	    technical: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReportIn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.description = source["description"];
+	        this.technical = source["technical"];
+	    }
 	}
 	
 	export class Shortcut {
@@ -667,6 +667,7 @@ export namespace core {
 	}
 	export class ForecastData {
 	    today: string;
+	    ready: boolean;
 	    start: string;
 	    end: string;
 	    updated_to: string;
@@ -708,6 +709,7 @@ export namespace core {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.today = source["today"];
+	        this.ready = source["ready"];
 	        this.start = source["start"];
 	        this.end = source["end"];
 	        this.updated_to = source["updated_to"];

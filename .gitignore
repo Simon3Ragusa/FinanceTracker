@@ -29,3 +29,6 @@ dist/
 
 # cache di Python (script delle GitHub Actions)
 __pycache__/
+
+# todo personale
+TODO.md

@@ -43,6 +43,47 @@ func (w *window) Quit() {
 	}
 }
 
+// Preferred size of the window; smaller if the screen is smaller (laptop with scaling, e.g. 1920×1080 at 125%
+// = 1536×864, minus the taskbar): the window always fits and opens centered.
+const (
+	windowWidth, windowHeight       = 1360, 860
+	windowMinWidth, windowMinHeight = 1100, 640
+	screenShare                     = 0.9 // at most 90% of the screen: leaves room for the taskbar / the Dock
+)
+
+// fitSize: the window size for a screen of sw×sh (0 = unknown: the preferred size).
+func fitSize(sw, sh int) (w, h, minW, minH int) {
+	w, h, minW, minH = windowWidth, windowHeight, windowMinWidth, windowMinHeight
+	if sw > 0 {
+		w = min(w, int(float64(sw)*screenShare))
+		minW = min(minW, w)
+	}
+	if sh > 0 {
+		h = min(h, int(float64(sh)*screenShare))
+		minH = min(minH, h)
+	}
+	return
+}
+
+// fitWindow adapts the (still hidden) window to the screen it opens on, then shows it.
+func fitWindow(ctx context.Context) {
+	defer runtime.WindowShow(ctx)
+	screens, err := runtime.ScreenGetAll(ctx)
+	if err != nil {
+		return
+	}
+	var sw, sh int
+	for _, s := range screens {
+		if s.IsCurrent || (s.IsPrimary && sw == 0) {
+			sw, sh = s.Size.Width, s.Size.Height
+		}
+	}
+	w, h, minW, minH := fitSize(sw, sh)
+	runtime.WindowSetMinSize(ctx, minW, minH)
+	runtime.WindowSetSize(ctx, w, h)
+	runtime.WindowCenter(ctx)
+}
+
 func main() {
 	app.Mode = "window"
 	ui := &window{}
@@ -57,14 +98,15 @@ func main() {
 	}
 	err := wails.Run(&options.App{
 		Title:            "FinanceTracker",
-		Width:            1360,
-		Height:           860,
-		MinWidth:         1100,
-		MinHeight:        640,
+		Width:            windowWidth,
+		Height:           windowHeight,
+		MinWidth:         windowMinWidth,
+		MinHeight:        windowMinHeight,
+		StartHidden:      true, // shown by fitWindow, already at the right size
 		Menu:             bar,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 246, G: 246, B: 243, A: 1},
-		OnStartup:        func(ctx context.Context) { ui.ctx = ctx; app.Start(a) },
+		OnStartup:        func(ctx context.Context) { ui.ctx = ctx; fitWindow(ctx); app.Start(a) },
 		OnShutdown:       func(context.Context) { app.Close(a) },
 		Bind:             []interface{}{&App{a}},
 	})
