@@ -1,6 +1,6 @@
 # iPhone shortcut
 
-*[Leggi in italiano](comando-rapido.md)*
+**English** · [Italiano](comando-rapido.md)
 
 Add an expense in a few taps: choose the category, write amount and note, done. The shortcut sends it to the
 expenses chat through your bot, and FinanceTracker imports it with **Export from Telegram**.

@@ -1,6 +1,19 @@
+<div align="center">
+
+<img src="desktop/build/appicon.png" alt="FinanceTracker logo" width="112">
+
 # FinanceTracker
 
-*[Leggi in italiano](README.it.md)*
+**Track expenses and income from your computer, a Telegram chat or an iPhone shortcut,<br>and know every day how much you can spend until payday.**
+
+[![Release](https://img.shields.io/github/v/release/Simon3Ragusa/FinanceTracker?label=release)](https://github.com/Simon3Ragusa/FinanceTracker/releases/latest)
+[![CI](https://github.com/Simon3Ragusa/FinanceTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Simon3Ragusa/FinanceTracker/actions/workflows/ci.yml)
+![Windows | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-555)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
+**English** · [Italiano](README.it.md)
+
+</div>
 
 An app to keep track of expenses and income, also written in a Telegram chat or with an iPhone shortcut.
 It shows how much you can spend every day until the next salary, budgets, balance reviews and the comparison
@@ -60,8 +73,8 @@ The same command also reinstalls or repairs the app: the data is not touched.
    [my.telegram.org](https://my.telegram.org) → *API development tools*. Then sign in with your number and choose
    the chat where you write your expenses.
 2. **iPhone shortcut**: create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and paste its token in
-   Settings → Telegram → *iPhone shortcut*. The app creates the expenses channel, adds the bot and shows a QR
-   code. Then follow the [shortcut guide](docs/iphone-shortcut.md).
+   Settings → Telegram → *iPhone shortcut*. The app creates the expenses channel and adds the bot. Then follow
+   the [shortcut guide](docs/iphone-shortcut.md).
 
 ### Message format
 
@@ -101,6 +114,20 @@ or reinstalling does not touch it. Only your user can read it.
   `backup` subfolder, keeping the last 14. The Telegram session never ends up in the backups.
 - **Credentials**: `api_id`/`api_hash` and the bot token are only in `settings.json`, never in the code.
   The session file gives access to your Telegram account: do not share it.
+
+## Privacy and security
+
+Your data stays on your computer. Something leaves it only in these cases:
+
+- **Telegram**, if you connect it: the app reads and marks the messages of the expenses chat, and writes its
+  own messages there, with your account. The shortcut sends the expenses through your bot.
+- **Updates**: the app asks GitHub whether a new release exists and downloads it from this repository's releases.
+- **Problem reports** (Settings → General), only when you send one: the text you write, and if you want the
+  version and the system, goes from your Telegram account to the reports bot and becomes a **public** issue
+  in this repository. It never contains amounts or transactions unless you type them.
+
+Releases are built by GitHub Actions from the tagged code; the installer checks the SHA-256 of every file.
+Details, and how to have a report deleted: [Privacy](PRIVACY.md).
 
 ## Language
 
@@ -145,3 +172,19 @@ git push origin v1.1.0
 
 GitHub Actions (`.github/workflows/release.yml`) builds Windows and Mac (Apple and Intel chips) and publishes the
 release with the `SHA256SUMS` file. The tag message becomes the note shown in the app when it offers the update.
+
+## License
+
+Copyright © 2026 the FinanceTracker authors. FinanceTracker is free software: you can redistribute it and/or modify it under
+the terms of the [GNU General Public License v3.0](LICENSE). It is distributed in the hope that it will be useful,
+but **without any warranty**; see the license for details.
+
+The app icon is not covered by this license: it belongs to its author (see Credits).
+
+**Not financial advice.** The forecast, the budgets and every figure in the app are estimates computed from the
+transactions you record. They are not financial, tax or investment advice: check your real balance with your
+bank before deciding.
+
+## Credits
+
+App icon: [Tyrannosaurus rex icons created by Darius Dan - Flaticon](https://www.flaticon.com/free-icons/tyrannosaurus-rex).

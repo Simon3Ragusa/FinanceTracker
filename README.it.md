@@ -1,6 +1,19 @@
+<div align="center">
+
+<img src="desktop/build/appicon.png" alt="Logo di FinanceTracker" width="112">
+
 # FinanceTracker
 
-*[Read in English](README.md)*
+**Tieni traccia di spese e guadagni dal computer, da una chat Telegram o con un comando rapido dall'iPhone,<br>e sai ogni giorno quanto puoi spendere fino allo stipendio.**
+
+[![Release](https://img.shields.io/github/v/release/Simon3Ragusa/FinanceTracker?label=release)](https://github.com/Simon3Ragusa/FinanceTracker/releases/latest)
+[![CI](https://github.com/Simon3Ragusa/FinanceTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Simon3Ragusa/FinanceTracker/actions/workflows/ci.yml)
+![Windows | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-555)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
+**Italiano** · [English](README.md)
+
+</div>
 
 App per tenere traccia di spese e guadagni, anche scritti in una chat Telegram o con un comando rapido
 dall'iPhone. Mostra quanto puoi spendere ogni giorno fino al prossimo stipendio, il budget, le revisioni del saldo
@@ -60,8 +73,8 @@ Lo stesso comando serve anche per reinstallare o riparare l'app: i dati non veng
    [my.telegram.org](https://my.telegram.org) → *API development tools*. Poi fai l'accesso col tuo numero e scegli
    la chat delle spese.
 2. **Comando rapido per iPhone**: crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) e incolla il
-   token in Impostazioni → Telegram → *Comando rapido per iPhone*. L'app crea il canale per le spese, ci aggiunge
-   il bot e ti mostra un codice QR. Poi segui la [guida al comando rapido](docs/comando-rapido.md).
+   token in Impostazioni → Telegram → *Comando rapido per iPhone*. L'app crea il canale per le spese e ci aggiunge
+   il bot. Poi segui la [guida al comando rapido](docs/comando-rapido.md).
 
 ### Formato dei messaggi
 
@@ -102,6 +115,20 @@ reinstallare non li tocca. Solo il tuo utente può leggerli.
 - **Credenziali**: `api_id`/`api_hash` e token del bot stanno solo in `settings.json`, mai nel codice. Il file di
   sessione dà accesso al tuo account Telegram: non condividerlo.
 
+## Privacy e sicurezza
+
+I tuoi dati restano sul tuo computer. Qualcosa esce solo in questi casi:
+
+- **Telegram**, se lo colleghi: l'app legge e segna i messaggi della chat delle spese, e ci scrive i suoi, con il
+  tuo account. Il comando rapido manda le spese attraverso il tuo bot.
+- **Aggiornamenti**: l'app chiede a GitHub se c'è una versione nuova e la scarica dalle release di questo repository.
+- **Segnalazioni di problemi** (Impostazioni → Generale), solo quando ne invii una: il testo che scrivi, e se vuoi
+  versione e sistema, parte dal tuo account Telegram verso il bot delle segnalazioni e diventa una issue
+  **pubblica** in questo repository. Non contiene mai importi o movimenti, a meno che non li scrivi tu.
+
+Le release sono compilate da GitHub Actions a partire dal codice del tag; l'installer controlla lo SHA-256 di ogni file.
+Dettagli, e come far cancellare una segnalazione: [Privacy](PRIVACY.it.md).
+
 ## Lingua
 
 Si sceglie nella configurazione iniziale o in Impostazioni → Generale. Vale per l'app, i messaggi in chat, i nuovi
@@ -111,3 +138,19 @@ le lingue; i comandi in chat funzionano in tutte e due.
 ## Sviluppo
 
 Le istruzioni per lo sviluppo (in inglese) sono nel [README inglese](README.md#development).
+
+## Licenza
+
+Copyright © 2026 gli autori di FinanceTracker. FinanceTracker è software libero: puoi ridistribuirlo e/o modificarlo secondo i
+termini della [GNU General Public License v3.0](LICENSE). È distribuito nella speranza che sia utile, ma **senza
+alcuna garanzia**; i dettagli sono nella licenza.
+
+L'icona dell'app non rientra in questa licenza: appartiene al suo autore (vedi Crediti).
+
+**Non è consulenza finanziaria.** La previsione, i budget e ogni cifra dell'app sono stime calcolate dai movimenti
+che registri. Non sono consulenza finanziaria, fiscale o di investimento: prima di decidere controlla il saldo
+reale con la tua banca.
+
+## Crediti
+
+Icona dell'app: [Tyrannosaurus rex icons created by Darius Dan - Flaticon](https://www.flaticon.com/free-icons/tyrannosaurus-rex).

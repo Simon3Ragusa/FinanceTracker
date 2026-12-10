@@ -26,3 +26,6 @@ dist/
 
 # cache di compilazione locale (fuori dal disco C:)
 .cache/
+
+# cache di Python (script delle GitHub Actions)
+__pycache__/

@@ -1,6 +1,6 @@
 # Comando rapido per iPhone
 
-*[Read in English](iphone-shortcut.md)*
+**Italiano** · [English](iphone-shortcut.md)
 
 Aggiungi una spesa in pochi tocchi: scegli la categoria, scrivi importo e note, fatto. Il comando la manda nella
 chat delle spese attraverso il tuo bot, e FinanceTracker la importa con **Esporta da Telegram**.
