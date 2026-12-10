@@ -1,15 +1,11 @@
 package app
 
-// iPhone shortcut: a single generic shortcut (the same for everybody, with no secret inside) that the
-// first time it runs scans the QR code shown here: bot token, chat and categories.
+// iPhone shortcut: a single generic shortcut (the same for everybody, with no secret inside) that sends
+// the expenses to the chat through the user's bot. The QR code with the configuration is disabled: scanned
+// with the camera, the iPhone offered to search its text (bot token included) in the browser.
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"strconv"
 	"strings"
-
-	"rsc.io/qr"
 
 	"FinanceTracker/chat"
 	"FinanceTracker/core"
@@ -24,32 +20,7 @@ func shortcutGuide() string {
 type Shortcut struct {
 	Configured bool   `json:"configured"`
 	Bot        string `json:"bot"`
-	QR         string `json:"qr"` // PNG image (data URL)
 	Guide      string `json:"guide"`
-}
-
-// configuration read by the shortcut (JSON in the QR code). The keys are read by the published shortcut:
-// they must not change.
-type qrConfig struct {
-	V          int      `json:"v"`
-	Token      string   `json:"token"`
-	Chat       string   `json:"chat"`
-	Categories []string `json:"categorie"`
-}
-
-// qrText: the configuration the shortcut reads from the code.
-func qrText(s core.Settings, categories []core.Category) string {
-	conf := qrConfig{V: 1, Token: s.BotToken, Chat: strconv.FormatInt(s.Channel, 10)}
-	for _, typ := range []string{core.Expense, core.Income} { // expenses first: they are the most frequent
-		for _, c := range categories {
-			// the adjustments of the review are not expenses to choose by hand
-			if c.Type == typ && !core.IsAdjustmentCategory(c.Name) {
-				conf.Categories = append(conf.Categories, c.Name)
-			}
-		}
-	}
-	text, _ := json.Marshal(conf)
-	return string(text)
 }
 
 func (a *App) shortcutStatus() (*Shortcut, error) {
@@ -58,17 +29,11 @@ func (a *App) shortcutStatus() (*Shortcut, error) {
 	if s.BotToken == "" || s.Channel == 0 {
 		return cr, nil
 	}
-	code, err := qr.Encode(qrText(s, a.svc.Categories), qr.M)
-	if err != nil {
-		return nil, err
-	}
-	code.Scale = 8
 	cr.Configured = true
-	cr.QR = "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG())
 	return cr, nil
 }
 
-// Shortcut: status and QR code (if the bot is already connected).
+// Shortcut: status of the bot.
 func (a *App) Shortcut() (*Shortcut, error) {
 	release, err := a.acquire()
 	defer release()
@@ -79,7 +44,7 @@ func (a *App) Shortcut() (*Shortcut, error) {
 }
 
 // ConfigureShortcut connects the bot created with BotFather: adds it to the expenses chat (or to a new
-// channel), tries to write there and saves the token for the QR code.
+// channel), tries to write there and saves the token.
 func (a *App) ConfigureShortcut(token string, newChannel bool) (*Shortcut, error) {
 	token = strings.TrimSpace(token)
 	bot, err := chat.BotInfo(token)

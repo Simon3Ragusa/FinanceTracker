@@ -165,7 +165,7 @@ export async function waitForRestart(version: string) {
 }
 
 // ---- iPhone shortcut
-export interface Shortcut { configured: boolean; bot: string; qr: string; guide: string }
+export interface Shortcut { configured: boolean; bot: string; guide: string }
 export const shortcut = () => call<Shortcut>('Shortcut')
 export const configureShortcut = (token: string, newChannel: boolean) => call<Shortcut>('ConfigureShortcut', token, newChannel)
 export const disconnectShortcut = () => call<void>('DisconnectShortcut')

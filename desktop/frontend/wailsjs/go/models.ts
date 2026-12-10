@@ -360,7 +360,6 @@ export namespace app {
 	export class Shortcut {
 	    configured: boolean;
 	    bot: string;
-	    qr: string;
 	    guide: string;
 	
 	    static createFrom(source: any = {}) {
@@ -371,7 +370,6 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.configured = source["configured"];
 	        this.bot = source["bot"];
-	        this.qr = source["qr"];
 	        this.guide = source["guide"];
 	    }
 	}

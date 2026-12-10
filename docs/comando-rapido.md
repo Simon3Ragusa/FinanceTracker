@@ -5,8 +5,12 @@
 Aggiungi una spesa in pochi tocchi: scegli la categoria, scrivi importo e note, fatto. Il comando la manda nella
 chat delle spese attraverso il tuo bot, e FinanceTracker la importa con **Esporta da Telegram**.
 
-Il comando è uguale per tutti e non contiene niente di personale. Al primo avvio inquadra un codice QR che ti
-mostra l'app, con dentro il tuo bot, la tua chat e le tue categorie. Quei dati restano solo nel tuo iCloud Drive.
+Il comando è uguale per tutti e non contiene niente di personale: token del bot, chat e categorie stanno nel file
+`FinanceTracker.json` del tuo iCloud Drive.
+
+> **Il codice QR è disattivato.** Inquadrato con la fotocamera, l'iPhone proponeva di cercarne il testo nel browser,
+> token del bot compreso. Per ora crea a mano il file `FinanceTracker.json` (formato in fondo a questa pagina) in
+> *iCloud Drive → Shortcuts*.
 
 ## 1. Prepara il bot (una volta)
 

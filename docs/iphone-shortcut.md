@@ -5,8 +5,12 @@
 Add an expense in a few taps: choose the category, write amount and note, done. The shortcut sends it to the
 expenses chat through your bot, and FinanceTracker imports it with **Export from Telegram**.
 
-The shortcut is the same for everyone and contains nothing personal. At the first start it scans a QR code shown
-by the app, with your bot, your chat and your categories inside. That data stays only in your iCloud Drive.
+The shortcut is the same for everyone and contains nothing personal: bot token, chat and categories are in the
+`FinanceTracker.json` file of your iCloud Drive.
+
+> **The QR code is disabled.** Scanned with the camera, the iPhone offered to search its text in the browser, bot
+> token included. For now create the `FinanceTracker.json` file by hand (format at the bottom of this page) in
+> *iCloud Drive → Shortcuts*.
 
 ## 1. Prepare the bot (once)
 

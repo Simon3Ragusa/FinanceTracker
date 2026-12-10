@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Eye, LoaderCircle, Smartphone, Unlink } from '@lucide/svelte'
+  import { LoaderCircle, Smartphone, Unlink } from '@lucide/svelte'
   import { openLink, shortcut, configureShortcut, disconnectShortcut, type Shortcut } from '../../lib/api'
   import { notify } from '../../lib/state.svelte'
   import { t } from '../../lib/i18n.svelte'
@@ -10,7 +10,6 @@
   let sc = $state<Shortcut | null>(null)
   let token = $state('')
   let newChannel = $state(true)
-  let show = $state(false)
   let busy = $state(false)
   // the current chat works only if it is a group or a channel (not Saved Messages nor a private chat)
   const usableChat = $derived(chat !== '' && chat !== 'Messaggi salvati' && chat !== 'Saved Messages')
@@ -21,7 +20,7 @@
     busy = true
     try {
       sc = await configureShortcut(token, newChannel || !usableChat)
-      token = ''; show = true
+      token = ''
       notify(t('sc.connected'))
       onchat()
     } catch (e) { notify((e as Error).message, 'error') }
@@ -29,7 +28,7 @@
   }
   async function disconnect() {
     busy = true
-    try { await disconnectShortcut(); sc = await shortcut(); show = false } catch (e) { notify((e as Error).message, 'error') }
+    try { await disconnectShortcut(); sc = await shortcut() } catch (e) { notify((e as Error).message, 'error') }
     busy = false
   }
 </script>
@@ -58,23 +57,10 @@
       </button>
     </div>
   {:else}
-    <div class="mt-3 flex gap-5">
-      <div class="relative size-44 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
-        <img src={sc.qr} alt={t('sc.qr_alt')} class="size-full {show ? '' : 'blur-md'}" />
-        {#if !show}
-          <button class="absolute inset-0 flex items-center justify-center gap-1.5 text-sm font-medium text-black" onclick={() => (show = true)}>
-            <Eye size={16} /> {t('sc.show')}
-          </button>
-        {/if}
-      </div>
+    <div class="mt-3">
       <div class="text-[13px] text-fg-2">
         <div>Bot: <span class="font-medium text-fg">@{sc.bot}</span></div>
-        <ol class="mt-2 list-decimal space-y-1 pl-5">
-          <li>{t('sc.use1_a')} <button class="text-accent hover:underline" onclick={() => openLink(sc!.guide)}>{t('sc.guide')}</button>.</li>
-          <li>{t('sc.use2')}</li>
-          <li>{t('sc.use3')}</li>
-        </ol>
-        <p class="mt-2 text-xs text-warn">{t('sc.secret')}</p>
+        <p class="mt-2">{t('sc.manual')} <button class="text-accent hover:underline" onclick={() => openLink(sc!.guide)}>{t('sc.guide')}</button>.</p>
         <button class="btn btn-small mt-3" disabled={busy} onclick={disconnect}><Unlink size={14} /> {t('sc.disconnect')}</button>
       </div>
     </div>
