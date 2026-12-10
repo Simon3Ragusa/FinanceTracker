@@ -26,11 +26,11 @@ export const settings = {
   'gen.reminder_hint': ['In chat Telegram. 0 = mai.', 'In the Telegram chat. 0 = never.'],
   // ---- Version
   'rep.title': ['Segnala un problema', 'Report a problem'],
-  'rep.hint': ['Arriva allo sviluppatore come segnalazione su GitHub, inviata dal tuo account Telegram.', 'It reaches the developer as a report on GitHub, sent from your Telegram account.'],
+  'rep.hint': ['Arriva solo allo sviluppatore, inviata dal tuo account Telegram.', 'It reaches only the developer, sent from your Telegram account.'],
   'rep.open': ['Scrivi', 'Write'],
   'rep.placeholder': ['Cosa stavi facendo, cosa ti aspettavi, cosa è successo invece…', 'What you were doing, what you expected, what happened instead…'],
   'rep.technical': ['Aggiungi versione, sistema e lingua', 'Add version, system and language'],
-  'rep.public': ['La segnalazione sarà pubblica su GitHub: non scrivere importi, nomi o altri dati personali.', 'The report will be public on GitHub: do not write amounts, names or other personal data.'],
+  'rep.public': ['La legge solo lo sviluppatore, ma non serve scrivere importi, nomi o altri dati personali: descrivi il problema.', 'Only the developer reads it, but there is no need to write amounts, names or other personal data: describe the problem.'],
   'rep.preview': ['Verrà inviato esattamente questo:', 'Exactly this will be sent:'],
   'rep.send': ['Invia', 'Send'],
   'rep.sent': ['Segnalazione inviata: grazie! Il bot ti risponderà su Telegram quando l’avrà registrata.', 'Report sent: thank you! The bot will answer you on Telegram once it has recorded it.'],

@@ -1,8 +1,12 @@
-"""Turns the problem reports sent to the Telegram reports bot into GitHub issues.
+"""Turns the problem reports sent to the Telegram reports bot into issues of a PRIVATE repository.
 
 Run by .github/workflows/reports.yml. Reads the bot with getUpdates (the bot token is a repository secret:
 it never reaches the app), opens one issue per report, answers the sender, then confirms the updates so
 they are not read again. Only messages in a private chat that start with the app's marker become issues.
+
+The issues go to REPORTS_REPO (a private repository with no code, only the reports), written with
+REPORTS_REPO_TOKEN (a fine-grained token with only "Issues: read and write" on that repository). Fail safe:
+without both, or if REPORTS_REPO is not private, nothing is read and the reports wait in the bot.
 
 Privacy: the issue contains only the text the user wrote in the app (and the technical line, if they chose
 it). The sender's Telegram name, username and id are never written anywhere, nor printed in the log.
@@ -22,8 +26,9 @@ MAX_PER_SENDER = 3
 MAX_BODY = 4000
 
 BOT = os.environ.get("TELEGRAM_REPORT_BOT_TOKEN", "")
-GH_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-REPO = os.environ.get("GITHUB_REPOSITORY", "")
+GH_TOKEN = os.environ.get("REPORTS_REPO_TOKEN", "")
+REPO = os.environ.get("REPORTS_REPO", "")
+GH_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
 
 def request(url, payload=None, headers=None):
@@ -57,10 +62,26 @@ def issue(text):
     return title, md
 
 
+def github(path, payload=None):
+    return request(f"https://api.github.com/repos/{REPO}{path}", payload,
+                   {"Authorization": f"Bearer {GH_TOKEN}", **GH_HEADERS})
+
+
+def private_repo():
+    try:
+        return github("").get("private") is True
+    except urllib.error.HTTPError as e:
+        print(f"Cannot read REPORTS_REPO: HTTP {e.code}.")
+        return False
+
+
 def main():
-    if not BOT:
-        print("TELEGRAM_REPORT_BOT_TOKEN is not set: nothing to do.")
+    if not BOT or not GH_TOKEN or not REPO:
+        print("TELEGRAM_REPORT_BOT_TOKEN, REPORTS_REPO_TOKEN or REPORTS_REPO is not set: nothing to do.")
         return 0
+    if not private_repo():
+        print("REPORTS_REPO is not a private repository: the reports wait in the bot.")
+        return 1
     updates = telegram("getUpdates", timeout=0, allowed_updates=["message"])
     created, last_done, per_sender = 0, None, {}
     for u in updates:
@@ -85,9 +106,7 @@ def main():
             continue
         title, body = issue(text)
         try:
-            n = request(f"https://api.github.com/repos/{REPO}/issues", {"title": title, "body": body},
-                        {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json",
-                         "X-GitHub-Api-Version": "2022-11-28"})["number"]
+            n = github("/issues", {"title": title, "body": body})["number"]
         except urllib.error.HTTPError as e:
             print(f"GitHub refused the issue: HTTP {e.code}; the report stays for the next run.")
             break

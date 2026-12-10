@@ -1,7 +1,12 @@
-# Problem reports: the app sends them to the Telegram reports bot, this workflow turns them into issues.
-# Setup (once): create the bot with @BotFather; save its token as the secret TELEGRAM_REPORT_BOT_TOKEN and
-# its username as the variable REPORT_BOT (Settings → Secrets and variables → Actions). The release build
-# writes REPORT_BOT into the app; without it the "Report a problem" section stays hidden.
+# Problem reports: the app sends them to the Telegram reports bot, this workflow turns them into issues of a
+# PRIVATE repository (only the reports, no code): the developer reads them there and, for a real bug, opens a
+# public issue in their own words.
+# Setup (once), in Settings -> Secrets and variables -> Actions of this repository:
+#   secret   TELEGRAM_REPORT_BOT_TOKEN  token of the bot created with @BotFather
+#   secret   REPORTS_REPO_TOKEN         fine-grained token: only the reports repository, only "Issues: read and write"
+#   variable REPORTS_REPO               owner/name of the private reports repository
+#   variable REPORT_BOT                 username of the bot: the release build writes it into the app
+# Without them nothing happens (and nothing ever goes to a public repository: the script checks).
 name: Reports
 
 on:
@@ -10,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  issues: write
+  contents: read   # only to check out the script: the issues are written with REPORTS_REPO_TOKEN
 
 concurrency:
   group: reports
@@ -28,5 +33,6 @@ jobs:
       - name: Reports from Telegram to issues
         env:
           TELEGRAM_REPORT_BOT_TOKEN: ${{ secrets.TELEGRAM_REPORT_BOT_TOKEN }}
-          GITHUB_TOKEN: ${{ github.token }}
+          REPORTS_REPO_TOKEN: ${{ secrets.REPORTS_REPO_TOKEN }}
+          REPORTS_REPO: ${{ vars.REPORTS_REPO }}
         run: python3 .github/scripts/telegram_reports.py

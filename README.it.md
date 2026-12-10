@@ -124,7 +124,7 @@ I tuoi dati restano sul tuo computer. Qualcosa esce solo in questi casi:
 - **Aggiornamenti**: l'app chiede a GitHub se c'è una versione nuova e la scarica dalle release di questo repository.
 - **Segnalazioni di problemi** (Impostazioni → Generale), solo quando ne invii una: il testo che scrivi, e se vuoi
   versione e sistema, parte dal tuo account Telegram verso il bot delle segnalazioni e diventa una issue
-  **pubblica** in questo repository. Non contiene mai importi o movimenti, a meno che non li scrivi tu.
+  di un repository **privato** che legge solo lo sviluppatore. Non contiene mai importi o movimenti, a meno che non li scrivi tu.
 
 Le release sono compilate da GitHub Actions a partire dal codice del tag; l'installer controlla lo SHA-256 di ogni file.
 Dettagli, e come far cancellare una segnalazione: [Privacy](PRIVACY.it.md).

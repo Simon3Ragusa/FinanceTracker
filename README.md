@@ -123,8 +123,8 @@ Your data stays on your computer. Something leaves it only in these cases:
   own messages there, with your account. The shortcut sends the expenses through your bot.
 - **Updates**: the app asks GitHub whether a new release exists and downloads it from this repository's releases.
 - **Problem reports** (Settings → General), only when you send one: the text you write, and if you want the
-  version and the system, goes from your Telegram account to the reports bot and becomes a **public** issue
-  in this repository. It never contains amounts or transactions unless you type them.
+  version and the system, goes from your Telegram account to the reports bot and becomes an issue of a
+  **private** repository that only the developer reads. It never contains amounts or transactions unless you type them.
 
 Releases are built by GitHub Actions from the tagged code; the installer checks the SHA-256 of every file.
 Details, and how to have a report deleted: [Privacy](PRIVACY.md).

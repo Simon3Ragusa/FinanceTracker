@@ -41,6 +41,9 @@ jobs:
       - name: Go tests
         run: go test ./...
 
+      - name: Reports script tests (Telegram and GitHub faked, no network)
+        run: python -I ../.github/scripts/test_telegram_reports.py
+
       - name: Go build (window and browser versions)
         run: |
           go build -o /dev/null .

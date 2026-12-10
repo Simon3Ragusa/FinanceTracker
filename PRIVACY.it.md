@@ -25,13 +25,15 @@ Inviare una segnalazione è sempre una tua scelta: niente parte in automatico.
 
 1. La segnalazione parte dal **tuo account Telegram** verso il bot delle segnalazioni. Telegram conserva la
    conversazione con il bot come qualsiasi altra chat: lì puoi cancellare i tuoi messaggi.
-2. Ogni 30 minuti una GitHub Action legge il bot, trasforma ogni segnalazione in una **issue di questo
-   repository, che è pubblica**, e ti risponde su Telegram con il numero.
+2. Ogni 30 minuti una GitHub Action legge il bot, trasforma ogni segnalazione in una issue di un
+   **repository privato** che contiene solo le segnalazioni (la legge solo lo sviluppatore), e ti risponde su
+   Telegram con il numero. Se la segnalazione rivela un problema da correggere, lo sviluppatore apre una issue
+   pubblica con parole sue, senza copiare il tuo testo.
 3. La issue contiene solo il testo della segnalazione. Nome, username, numero di telefono e id Telegram **non**
    vengono mai scritti nella issue né nei log; l'Action usa il tuo id Telegram solo durante l'esecuzione, per
    risponderti e per limitare quante segnalazioni può inviare una persona alla volta.
 
-Non scrivere importi, nomi o altri dati personali in una segnalazione: sarà pubblica.
+Non scrivere importi, nomi o altri dati personali in una segnalazione: non servono a capire il problema.
 
 **Base giuridica**: il tuo consenso, dato inviando la segnalazione (GDPR art. 6, par. 1, lett. a). Puoi
 revocarlo quando vuoi chiedendo di cancellare la segnalazione. **Conservazione**: la issue resta finché il
