@@ -23,8 +23,12 @@ jobs:
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: go test ./app/... ./chat/... ./core/...   # the main package needs the built frontend
       - name: Build
-        env: { REPORT_BOT: "${{ vars.REPORT_BOT }}" }   # reports bot: see reports.yml
+        env: { REPORT_BOT: "${{ vars.REPORT_BOT || secrets.REPORT_BOT }}" }   # reports bot: see reports.yml
         run: |
+          REPORT_BOT="${REPORT_BOT#@}"
+          if [[ -n "$REPORT_BOT" && ! "$REPORT_BOT" =~ ^[A-Za-z][A-Za-z0-9_]{1,28}[Bb][Oo][Tt]$ ]]; then
+            echo "REPORT_BOT is not a valid bot username (letters, digits, _; it ends with bot)"; exit 1
+          fi
           V="${GITHUB_REF_NAME#v}"
           FLAGS="-s -w -X FinanceTracker/app.Version=$V -X FinanceTracker/app.ReportBot=$REPORT_BOT"
           wails build -clean -trimpath -ldflags "$FLAGS"
@@ -45,8 +49,12 @@ jobs:
         with: { node-version: 24 }
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - name: Build
-        env: { REPORT_BOT: "${{ vars.REPORT_BOT }}" }   # reports bot: see reports.yml
+        env: { REPORT_BOT: "${{ vars.REPORT_BOT || secrets.REPORT_BOT }}" }   # reports bot: see reports.yml
         run: |
+          REPORT_BOT="${REPORT_BOT#@}"
+          if [[ -n "$REPORT_BOT" && ! "$REPORT_BOT" =~ ^[A-Za-z][A-Za-z0-9_]{1,28}[Bb][Oo][Tt]$ ]]; then
+            echo "REPORT_BOT is not a valid bot username (letters, digits, _; it ends with bot)"; exit 1
+          fi
           V="${GITHUB_REF_NAME#v}"
           FLAGS="-s -w -X FinanceTracker/app.Version=$V -X FinanceTracker/app.ReportBot=$REPORT_BOT"
           wails build -clean -trimpath -platform darwin/universal -ldflags "$FLAGS"
