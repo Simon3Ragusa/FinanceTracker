@@ -1,6 +1,7 @@
 # Publishes a release when a version tag is pushed:
 #   git tag -a v1.2.0 -m "What's new: ..."   &&   git push origin v1.2.0
 # The tag message becomes the note of the release (the app shows it too when it offers the update).
+# A tag with a suffix (v1.3.0-rc.1) is published as a pre-release, for the beta channel only.
 name: Release
 
 on:
@@ -83,4 +84,8 @@ jobs:
           cd out
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" * --verify-tag --title "FinanceTracker ${GITHUB_REF_NAME#v}" --notes-from-tag
+          # a tag with a suffix (v1.3.0-rc.1) is a pre-release: only the apps with the beta channel see it;
+          # the installer and the other apps keep using releases/latest, which is never a pre-release
+          kind=(--latest)
+          [[ "$GITHUB_REF_NAME" == *-* ]] && kind=(--prerelease --latest=false)
+          gh release create "$GITHUB_REF_NAME" * --verify-tag --title "FinanceTracker ${GITHUB_REF_NAME#v}" --notes-from-tag "${kind[@]}"

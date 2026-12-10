@@ -47,11 +47,14 @@ type UpdateInfo struct {
 	Supported bool   `json:"supported"` // false: update by hand (e.g. a development build)
 }
 
-// numbers: "v1.10.2" -> [1 10 2]; nil if it is not a version.
+// numbers: "v1.10.2" -> [1 10 2] (also "v1.10.2-rc.1"); nil if it is not a version.
 func numbers(v string) []int {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
+	}
+	if v == "" {
+		return nil
 	}
 	var out []int
 	for _, p := range strings.Split(v, ".") {
@@ -64,11 +67,39 @@ func numbers(v string) []int {
 	return out
 }
 
-// newer: b is more recent than a.
-func newer(a, b string) bool {
+// preRelease: "1.3.0-rc.1" -> ["rc" "1"]; nil for a final version. The build part (+...) is ignored.
+func preRelease(v string) []string {
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	i := strings.IndexByte(v, '-')
+	if i < 0 || i == len(v)-1 {
+		return nil
+	}
+	return strings.Split(v[i+1:], ".")
+}
+
+// compareIdentifiers: semantic versioning order of two pre-release parts (numbers before words).
+func compareIdentifiers(x, y string) int {
+	nx, ex := strconv.Atoi(x)
+	ny, ey := strconv.Atoi(y)
+	switch {
+	case ex == nil && ey == nil:
+		return nx - ny
+	case ex == nil:
+		return -1
+	case ey == nil:
+		return 1
+	}
+	return strings.Compare(x, y)
+}
+
+// compareVersions: <0 if a comes before b, 0 if equal, >0 after, as in semantic versioning: 1.3.0-rc.1 comes
+// before 1.3.0-rc.2, which comes before 1.3.0. ok=false if one of the two is not a version.
+func compareVersions(a, b string) (int, bool) {
 	na, nb := numbers(a), numbers(b)
 	if na == nil || nb == nil {
-		return false
+		return 0, false
 	}
 	for i := 0; i < max(len(na), len(nb)); i++ {
 		x, y := 0, 0
@@ -79,10 +110,61 @@ func newer(a, b string) bool {
 			y = nb[i]
 		}
 		if x != y {
-			return y > x
+			return x - y, true
 		}
 	}
-	return false
+	pa, pb := preRelease(a), preRelease(b)
+	switch {
+	case pa == nil && pb == nil:
+		return 0, true
+	case pa == nil: // the final version comes after its pre-releases
+		return 1, true
+	case pb == nil:
+		return -1, true
+	}
+	for i := 0; i < min(len(pa), len(pb)); i++ {
+		if c := compareIdentifiers(pa[i], pb[i]); c != 0 {
+			return c, true
+		}
+	}
+	return len(pa) - len(pb), true
+}
+
+// newer: b is more recent than a.
+func newer(a, b string) bool {
+	c, ok := compareVersions(a, b)
+	return ok && c < 0
+}
+
+// release: what the app reads of a GitHub release.
+type release struct {
+	Tag        string `json:"tag_name"`
+	Note       string `json:"body"`
+	URL        string `json:"html_url"`
+	Draft      bool   `json:"draft"`
+	PreRelease bool   `json:"prerelease"`
+}
+
+// pickRelease: the most recent release among those listed; the pre-releases only with the beta channel.
+func pickRelease(rels []release, beta bool) (release, bool) {
+	var best release
+	found := false
+	for _, r := range rels {
+		if r.Draft || (r.PreRelease && !beta) || numbers(r.Tag) == nil {
+			continue
+		}
+		if !found || newer(best.Tag, r.Tag) {
+			best, found = r, true
+		}
+	}
+	return best, found
+}
+
+// betaUpdates: the hidden "beta channel" option (Settings → General, 7 taps on the version).
+func (a *App) betaUpdates() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.svc != nil && a.svc.Settings.BetaUpdates
 }
 
 // assetName: the release file for this computer and this mode.
@@ -127,17 +209,28 @@ func (a *App) CheckUpdate() (*UpdateInfo, error) {
 	info.Supported = errAsset == nil && numbers(Version) != nil
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	r, err := get(ctx, githubAPI+"/repos/"+Repository+"/releases/latest")
+	// without the beta channel only the final versions (the "latest" release never is a pre-release)
+	url := githubAPI + "/repos/" + Repository + "/releases/latest"
+	beta := a.betaUpdates()
+	if beta {
+		url = githubAPI + "/repos/" + Repository + "/releases?per_page=30"
+	}
+	r, err := get(ctx, url)
 	if err != nil {
 		return info, err
 	}
 	defer r.Body.Close()
-	var rel struct {
-		Tag  string `json:"tag_name"`
-		Note string `json:"body"`
-		URL  string `json:"html_url"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&rel); err != nil {
+	var rel release
+	if beta {
+		var rels []release
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&rels); err != nil {
+			return info, err
+		}
+		var ok bool
+		if rel, ok = pickRelease(rels, true); !ok {
+			return info, nil
+		}
+	} else if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&rel); err != nil {
 		return info, err
 	}
 	info.Latest, info.Notes = strings.TrimPrefix(rel.Tag, "v"), rel.Note

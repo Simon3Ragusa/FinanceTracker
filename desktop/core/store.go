@@ -51,7 +51,8 @@ type Settings struct {
 	ExtraordinaryThreshold float64 `json:"soglia_straordinaria"`
 	BotToken               string  `json:"bot_token,omitempty"` // bot of the iPhone shortcut (BotFather)
 	BotUsername            string  `json:"bot_username,omitempty"`
-	Language               string  `json:"language,omitempty"` // "it" | "en"; empty = the system's
+	Language               string  `json:"language,omitempty"`     // "it" | "en"; empty = the system's
+	BetaUpdates            bool    `json:"beta_updates,omitempty"` // hidden option: updates also to the pre-releases
 }
 
 // DefaultSettings for a new installation in the given language.

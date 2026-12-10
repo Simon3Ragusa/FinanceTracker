@@ -111,6 +111,7 @@ type Info struct {
 	Language      string `json:"language"` // "" = not chosen yet (the interface uses the system's)
 	Reports       bool   `json:"reports"`  // the problem reports can be sent
 	Safety        string `json:"safety"`   // guide "Safety and good use", in the language of the app
+	BetaUpdates   bool   `json:"beta_updates"`
 }
 
 func (a *App) Info() Info {
@@ -119,8 +120,22 @@ func (a *App) Info() Info {
 	if a.svc != nil {
 		i.StatementsDir = a.svc.OutputDir()
 		i.Language = a.svc.Settings.Language
+		i.BetaUpdates = a.svc.Settings.BetaUpdates
 	}
 	return i
+}
+
+// SetBetaUpdates turns the beta channel on or off: with it on, the update also offers the pre-releases
+// (versions like 1.3.0-rc.1, published before the final one); off, only the final versions.
+func (a *App) SetBetaUpdates(on bool) error {
+	release, err := a.acquire()
+	defer release()
+	if err != nil {
+		return err
+	}
+	s := a.svc.Settings
+	s.BetaUpdates = on
+	return a.svc.SaveSettings(s)
 }
 
 // Data: everything the interface shows, computed again from the files (Excel and JSON).

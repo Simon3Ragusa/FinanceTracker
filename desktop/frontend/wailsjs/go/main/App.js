@@ -110,6 +110,10 @@ export function ReportProblem(arg1) {
   return window['go']['main']['App']['ReportProblem'](arg1);
 }
 
+export function SetBetaUpdates(arg1) {
+  return window['go']['main']['App']['SetBetaUpdates'](arg1);
+}
+
 export function SaveBudget(arg1) {
   return window['go']['main']['App']['SaveBudget'](arg1);
 }
