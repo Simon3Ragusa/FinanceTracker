@@ -137,6 +137,9 @@ func (a Automations) BudgetText(ym YearMonth, today time.Time) string {
 
 func (a Automations) ForecastText() string {
 	p := a.S.Forecast()
+	if !p.Ready() {
+		return i18n.T("chat.fc_waiting", p.End.Format("02/01"))
+	}
 	icon := map[string]string{"ok": "🟢", "tight": "🟡", "red": "🔴"}[p.Outcome()]
 	last := p.End.AddDate(0, 0, -1)
 	lines := []string{i18n.T("chat.fc_title", p.End.Format("02/01"), p.DaysLeft())}

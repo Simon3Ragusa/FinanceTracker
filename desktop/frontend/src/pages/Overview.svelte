@@ -172,15 +172,20 @@
       onclick={() => (ui.page = 'forecast')}
     >
       <div class="flex items-center justify-between">
-        <span class="text-sm text-fg-2">{t('ov.today_spend')}</span>
-        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {OUTCOME[p.outcome].cls}">{t(OUTCOME[p.outcome].text)}</span>
+        <span class="text-sm text-fg-2">{p.ready ? t('ov.today_spend') : t('nav.forecast')}</span>
+        {#if p.ready}<span class="rounded-full px-2.5 py-0.5 text-xs font-medium {OUTCOME[p.outcome].cls}">{t(OUTCOME[p.outcome].text)}</span>{/if}
       </div>
-      <div class="mt-2 flex items-baseline gap-1">
-        <span class="num text-[44px] leading-none font-semibold tracking-tight">{i18n.lang === 'en' ? '€' : ''}{hero.whole}</span>
-        <span class="num text-2xl font-semibold text-fg-2">{decimalSep()}{hero.decimals}{i18n.lang === 'it' ? ' €' : ''}</span>
-        <span class="ml-1 text-sm text-muted">{t('ov.per_day')}</span>
-      </div>
-      <p class="mt-3 text-[13px] leading-relaxed text-fg-2">{p.outcome_text}</p>
+      {#if p.ready}
+        <div class="mt-2 flex items-baseline gap-1">
+          <span class="num text-[44px] leading-none font-semibold tracking-tight">{i18n.lang === 'en' ? '€' : ''}{hero.whole}</span>
+          <span class="num text-2xl font-semibold text-fg-2">{decimalSep()}{hero.decimals}{i18n.lang === 'it' ? ' €' : ''}</span>
+          <span class="ml-1 text-sm text-muted">{t('ov.per_day')}</span>
+        </div>
+        <p class="mt-3 text-[13px] leading-relaxed text-fg-2">{p.outcome_text}</p>
+      {:else}
+        <div class="mt-2 text-lg font-semibold">{t('fc.waiting_title')}</div>
+        <p class="mt-2 text-[13px] leading-relaxed text-fg-2">{t('fc.waiting', dayMonthShort(p.end))}</p>
+      {/if}
       <div class="mt-auto pt-5">
         <div class="mb-1.5 flex justify-between text-xs text-muted">
           <span>{t('ov.salary', dayMonthShort(p.start))}</span>

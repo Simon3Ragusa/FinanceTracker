@@ -52,6 +52,7 @@ export type Outcome = 'ok' | 'tight' | 'red'
 
 export interface Forecast {
   today: string
+  ready: boolean // false until the first salary after the setup: the starting balance is unknown
   start: string
   end: string
   updated_to: string

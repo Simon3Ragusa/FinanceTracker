@@ -53,6 +53,7 @@ type MonthData struct {
 
 type ForecastData struct {
 	Today               string            `json:"today"`
+	Ready               bool              `json:"ready"`
 	Start               string            `json:"start"`
 	End                 string            `json:"end"`
 	UpdatedTo           string            `json:"updated_to"`
@@ -175,7 +176,7 @@ func (s *Service) Snapshot() (*Data, error) {
 		rd = &v
 	}
 	fc := ForecastData{
-		Today: isoDate(p.Today), Start: isoDate(p.Start), End: isoDate(p.End), UpdatedTo: isoDate(p.UpdatedTo),
+		Today: isoDate(p.Today), Ready: p.Ready(), Start: isoDate(p.Start), End: isoDate(p.End), UpdatedTo: isoDate(p.UpdatedTo),
 		PayDay: day, PayDayAuto: auto, BalanceToday: p.BalanceToday, BalanceBeforeSalary: p.BalanceBeforeSalary,
 		SavingsGoal: p.SavingsGoal, Target: p.Target(), FixedNet: p.FixedNet(),
 		Available: p.Available(), PerDay: p.PerDay(), PerDayLimit: p.PerDayLimit(),

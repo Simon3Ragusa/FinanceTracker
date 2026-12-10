@@ -64,6 +64,7 @@ func init() {
 		"chat.fc_title":       {"🔮 Previsione fino allo stipendio del %s (%d giorni)", "🔮 Forecast until payday on %s (%d days)"},
 		"chat.fc_per_day":     {"Puoi spendere %s al giorno fino al %s mettendo da parte %s.", "You can spend %s per day until %s and put aside %s."},
 		"chat.fc_limit":       {"Obiettivo di %s non raggiungibile: per non andare in rosso puoi spendere al massimo %s al giorno.", "The %s goal cannot be reached: to stay out of the red you can spend at most %s per day."},
+		"chat.fc_waiting":     {"🔮 La previsione parte dal prossimo stipendio (atteso il %s): da lì l'app conosce il saldo di partenza.", "🔮 The forecast starts from the next salary (expected on %s): from then on the app knows the starting balance."},
 		"chat.fc_not_enough":  {"Il saldo non basta ad arrivare allo stipendio: meglio non spendere.", "The balance is not enough to reach payday: better not to spend."},
 		"chat.fc_pace":        {"Saldo stimato: %s · ritmo attuale %s/giorno", "Estimated balance: %s · current pace %s/day"},
 		"chat.fc_behind":      {"⚠ Dati aggiornati al %s: esporta dall'app per una stima precisa.", "⚠ Data updated to %s: export from the app for an accurate estimate."},

@@ -114,6 +114,10 @@ type Forecast struct {
 	Series              []Point
 }
 
+// Ready: the balance before the salary that opened the period is known. Until then (the app was set up
+// in the middle of a period) the target and the pace would be wrong: the forecast waits for the next salary.
+func (p *Forecast) Ready() bool { return p.BalanceBeforeSalary != nil }
+
 func (p *Forecast) PeriodDays() int   { return days(p.Start, p.End) }
 func (p *Forecast) DaysLeft() int     { return max(days(p.Today, p.End), 1) }
 func (p *Forecast) DaysWithData() int { return max(days(p.Start, p.UpdatedTo)+1, 1) }
@@ -241,6 +245,20 @@ func ComputeForecast(today, start, end time.Time, txs []Transaction, balanceAt f
 	}
 	balanceToday, okToday := balanceAt(EndOfDay(today))
 	before, okBefore := balanceAt(Day(start).Add(-time.Second))
+	if !okBefore && Day(start).Equal(Day(balanceSince)) {
+		// set up on payday: if the salary was recorded after the initial balance, the balance just
+		// before it is known
+		var first *time.Time
+		for _, m := range txs {
+			if m.Type == Income && Day(m.Date).Equal(Day(start)) && m.Date.After(balanceSince) &&
+				(first == nil || m.Date.Before(*first)) {
+				first = &m.Date
+			}
+		}
+		if first != nil {
+			before, okBefore = balanceAt(first.Add(-time.Second))
+		}
+	}
 	excluded := map[string]bool{}
 	for _, c := range categories {
 		if c.ExcludeFromChart {

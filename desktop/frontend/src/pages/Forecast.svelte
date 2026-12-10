@@ -104,6 +104,12 @@
     </button>
   </header>
 
+  {#if !p.ready}
+    <section class="rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <div class="flex items-center gap-2 text-[15px] font-semibold"><Info size={18} class="text-accent" /> {t('fc.waiting_title')}</div>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-fg-2">{t('fc.waiting', dayMonth(p.end))}</p>
+    </section>
+  {:else}
   {#if p.days_behind > 0}
     <div class="flex items-center gap-2 rounded-xl border border-warn/30 bg-warn-soft px-4 py-2.5 text-sm text-warn">
       <Info size={16} /> {t('fc.behind', dayMonth(p.updated_to))}
@@ -221,4 +227,5 @@
       {/each}
     </div>
   </section>
+  {/if}
 </div>
