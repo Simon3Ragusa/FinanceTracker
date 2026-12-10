@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"FinanceTracker/i18n"
 )
@@ -34,6 +35,8 @@ type ParsedMessage struct {
 	Note            string    `json:"note"`
 	Category        *Category `json:"-"` // nil = unknown category
 	Error           string    `json:"error"`
+	Suggestion      string    `json:"suggestion"` // unknown category: the existing one it most looks like
+	Warning         string    `json:"warning"`    // valid but odd (an unusual amount): to check before saving
 }
 
 var (
@@ -133,5 +136,76 @@ func ParseMessage(id int64, date time.Time, text string, categories []Category) 
 	}
 	m.Note = strings.Join(note, ", ")
 	m.Category = FindCategory(parts[0], categories)
+	if m.Category == nil {
+		m.Suggestion = SuggestCategory(parts[0], categories)
+	}
 	return m
+}
+
+var accents = strings.NewReplacer("à", "a", "á", "a", "â", "a", "ä", "a", "è", "e", "é", "e", "ê", "e", "ë", "e",
+	"ì", "i", "í", "i", "î", "i", "ï", "i", "ò", "o", "ó", "o", "ô", "o", "ö", "o", "ù", "u", "ú", "u", "û", "u", "ü", "u")
+
+// fold: lowercase, without accents, spaces and punctuation ("Cibo-fuori " = "cibofuori").
+func fold(s string) string {
+	s = accents.Replace(Normalize(s))
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// editDistance: edits (insert, delete, change, swap of two adjacent letters) from a to b, in runes.
+func editDistance(a, b string) int {
+	x, y := []rune(a), []rune(b)
+	d := make([][]int, len(x)+1)
+	for i := range d {
+		d[i] = make([]int, len(y)+1)
+		d[i][0] = i
+	}
+	for j := range d[0] {
+		d[0][j] = j
+	}
+	for i := 1; i <= len(x); i++ {
+		for j := 1; j <= len(y); j++ {
+			cost := 1
+			if x[i-1] == y[j-1] {
+				cost = 0
+			}
+			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+			if i > 1 && j > 1 && x[i-1] == y[j-2] && x[i-2] == y[j-1] {
+				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			}
+		}
+	}
+	return d[len(x)][len(y)]
+}
+
+// SuggestCategory: for a category written by hand that does not exist, the existing category (or alias)
+// it most looks like: same letters without accents and punctuation, or a typo or two. "" if none is close.
+func SuggestCategory(written string, categories []Category) string {
+	w := fold(written)
+	if w == "" {
+		return ""
+	}
+	best, bestD := "", 0
+	for _, c := range categories {
+		for _, name := range append([]string{c.Name}, c.Aliases...) {
+			n := fold(name)
+			if n == "" {
+				continue
+			}
+			d := editDistance(w, n)
+			limit := 1
+			if min(len([]rune(w)), len([]rune(n))) >= 6 {
+				limit = 2
+			}
+			if d <= limit && (best == "" || d < bestD) {
+				best, bestD = c.Name, d
+			}
+		}
+	}
+	return best
 }

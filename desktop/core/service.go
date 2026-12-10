@@ -316,7 +316,7 @@ func (s *Service) Forecast() *Forecast {
 		txs = append(txs, s.MonthTransactions(ym)...)
 	}
 	return ComputeForecast(today, start, end, txs, s.EstimatedBalance, s.InitialBalanceDate(), s.FixedCosts, s.Categories,
-		s.UpdatedTo(), s.Settings.SavingsGoal, s.Settings.ExtraordinaryThreshold)
+		s.Settings.SalaryCategory, s.UpdatedTo(), s.Settings.SavingsGoal, s.Settings.ExtraordinaryThreshold)
 }
 
 // ------------------------------------------------------------------ review

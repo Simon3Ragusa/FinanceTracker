@@ -6,6 +6,7 @@
   import { i18n, LANGS, t } from '../../lib/i18n.svelte'
   import { INCOME } from '../../lib/types'
   import Version from './Version.svelte'
+  import Report from './Report.svelte'
 
   const d = $derived(app.data!)
   const s = app.data!.settings
@@ -99,4 +100,5 @@
     <button class="btn btn-primary" disabled={!valid || busy} onclick={save}>{t('common.save')}</button>
   </div>
   <Version />
+  <Report />
 </div>

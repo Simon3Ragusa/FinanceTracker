@@ -109,10 +109,11 @@ type Info struct {
 	FirstRun      bool   `json:"first_run"`
 	Version       string `json:"version"`
 	Language      string `json:"language"` // "" = not chosen yet (the interface uses the system's)
+	Reports       bool   `json:"reports"`  // the problem reports can be sent
 }
 
 func (a *App) Info() Info {
-	i := Info{DataDir: core.HomeDir(), FirstRun: a.firstRun, Version: Version}
+	i := Info{DataDir: core.HomeDir(), FirstRun: a.firstRun, Version: Version, Reports: reportsEnabled()}
 	if a.svc != nil {
 		i.StatementsDir = a.svc.OutputDir()
 		i.Language = a.svc.Settings.Language
@@ -597,6 +598,8 @@ type MessageJSON struct {
 	Note            string  `json:"note"`
 	Category        string  `json:"category"`
 	Error           string  `json:"error"`
+	Suggestion      string  `json:"suggestion"`
+	Warning         string  `json:"warning"`
 }
 
 type PreviewJSON struct {
@@ -606,12 +609,14 @@ type PreviewJSON struct {
 	Invalid        []MessageJSON          `json:"invalid"`
 	AlreadyPresent int                    `json:"already_present"`
 	FixedCosts     []core.TransactionJSON `json:"fixed_costs"`
+	Anomalies      int                    `json:"anomalies"`
 }
 
 func messagesJSON(ps []core.ParsedMessage) []MessageJSON {
 	out := []MessageJSON{}
 	for _, p := range ps {
-		m := MessageJSON{p.MsgID, core.ISOMinutes(p.Date), p.Text, p.WrittenCategory, p.Amount, p.Note, "", p.Error}
+		m := MessageJSON{p.MsgID, core.ISOMinutes(p.Date), p.Text, p.WrittenCategory, p.Amount, p.Note, "", p.Error,
+			p.Suggestion, p.Warning}
 		if p.Category != nil {
 			m.Category = p.Category.Name
 		}
@@ -642,7 +647,7 @@ func (a *App) PrepareExport(fromStart bool) (*PreviewJSON, error) {
 		fixed = append(fixed, txJSON(m))
 	}
 	return &PreviewJSON{pv.FromStart, messagesJSON(pv.Valid), messagesJSON(pv.ToMap), messagesJSON(pv.Invalid),
-		pv.AlreadyPresent, fixed}, nil
+		pv.AlreadyPresent, fixed, pv.Anomalies()}, nil
 }
 
 type ExportResultJSON struct {

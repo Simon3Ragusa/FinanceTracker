@@ -54,6 +54,10 @@ export function Restart():Promise<void>;
 
 export function RunAutomations():Promise<app.AutomationsResult>;
 
+export function ReportPreview(arg1:app.ReportIn):Promise<string>;
+
+export function ReportProblem(arg1:app.ReportIn):Promise<void>;
+
 export function SaveBudget(arg1:core.BudgetJSON):Promise<void>;
 
 export function SaveCategories(arg1:Array<core.CategoryJSON>,arg2:Record<string, string>):Promise<void>;

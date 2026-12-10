@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { CircleAlert, LoaderCircle, RotateCcw, Send } from '@lucide/svelte'
+  import { CircleAlert, LoaderCircle, RotateCcw, Send, TriangleAlert } from '@lucide/svelte'
   import { confirmExport, prepareExport, type ExportPreview, type TelegramMessage } from '../lib/api'
   import { app, notify, run, ui } from '../lib/state.svelte'
   import { euro, dayMonthShort, time } from '../lib/format'
@@ -22,7 +22,8 @@
     busy = true; error = ''; preview = null
     try {
       preview = await prepareExport(all)
-      mapping = Object.fromEntries(preview.to_map.map((m) => [String(m.id), '']))
+      // a category written almost right starts on the one it looks like: the person can still change it
+      mapping = Object.fromEntries(preview.to_map.map((m) => [String(m.id), m.suggestion]))
       tab = preview.to_map.length ? 'to_map' : preview.valid.length ? 'valid' : preview.fixed_costs.length ? 'fixed' : 'invalid'
     } catch (e) {
       error = (e as Error).message
@@ -59,8 +60,11 @@
       <div class="truncate text-sm">{m.note || cat}</div>
       <div class="truncate text-xs text-muted">{cat}</div>
     </div>
-    <span class="num text-sm font-medium {typeOf(cat) === INCOME ? 'text-pos' : ''}">{euro(typeOf(cat) === EXPENSE ? -m.amount : m.amount, true)}</span>
+    <span class="num text-sm font-medium {typeOf(cat) === INCOME ? 'text-pos' : ''} {m.warning ? 'text-warn!' : ''}">{euro(typeOf(cat) === EXPENSE ? -m.amount : m.amount, true)}</span>
   </div>
+  {#if m.warning}
+    <div class="-mt-1 flex items-center gap-1.5 pb-2 pl-[82px] text-xs text-warn"><TriangleAlert size={13} /> {m.warning} · «{m.text}»</div>
+  {/if}
 {/snippet}
 
 <Modal title={preview?.from_start || fromStart ? t('ex.reread') : t('nav.export')}
@@ -87,9 +91,15 @@
       </p>
     </div>
   {:else if preview}
+    {#if preview.anomalies}
+      <div class="mb-3 flex items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn">
+        <TriangleAlert size={16} class="mt-px shrink-0" />
+        <span>{tn('ex.anomalies', preview.anomalies)}{d.settings.log_in_chat ? ` ${t('ex.anomalies_chat')}` : ''}</span>
+      </div>
+    {/if}
     <div class="mb-4 grid grid-cols-4 gap-2">
       {#each [
-        ['valid', t('ex.ready'), preview.valid.length, ''],
+        ['valid', t('ex.ready'), preview.valid.length, preview.valid.some((m) => m.warning) ? 'text-warn' : ''],
         ['to_map', t('ex.to_fix'), preview.to_map.length, preview.to_map.length - mapped ? 'text-warn' : ''],
         ['fixed', t('ov.fixed_costs'), preview.fixed_costs.length, ''],
         ['invalid', t('ex.rejected'), preview.invalid.length, ''],
@@ -111,7 +121,7 @@
           <div class="flex items-center gap-3 py-2">
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm"><span class="rounded bg-warn-soft px-1.5 py-px font-medium text-warn">{m.written_category}</span> {m.note}</div>
-              <div class="num text-xs text-muted">{dayMonthShort(m.date)} · {time(m.date)} · {euro(m.amount)}</div>
+              <div class="num text-xs text-muted">{dayMonthShort(m.date)} · {time(m.date)} · {euro(m.amount)}{m.suggestion ? ` · ${t('ex.maybe', m.suggestion)}` : ''}</div>
             </div>
             <select class="field w-44! py-1.5 text-[13px]" bind:value={mapping[String(m.id)]}>
               <option value="">{t('ex.discard')}</option>

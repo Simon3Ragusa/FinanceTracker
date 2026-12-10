@@ -21,6 +21,10 @@ func TestForecastReadyAfterSalary(t *testing.T) {
 			[]Transaction{mov("2026-11-13T09:00", "Spesa", 50), mov("2026-11-13T12:00", "Stipendio", 900)}, true, 950},
 		{"setup on payday, salary already in the balance", "2026-11-13T18:00",
 			[]Transaction{mov("2026-11-13T12:00", "Stipendio", 900)}, false, 0},
+		{"setup on payday, refund before the salary", "2026-11-13T08:00",
+			[]Transaction{mov("2026-11-13T09:00", "Bonifici", 40), mov("2026-11-13T12:00", "Stipendio", 900)}, true, 1040},
+		{"setup on payday, salary in the balance, refund later", "2026-11-13T18:00",
+			[]Transaction{mov("2026-11-13T12:00", "Stipendio", 900), mov("2026-11-13T19:00", "Bonifici", 40)}, false, 0},
 	}
 	for _, c := range cases {
 		s := emptyService(t)
@@ -36,7 +40,7 @@ func TestForecastReadyAfterSalary(t *testing.T) {
 			txs = append(txs, s.MonthTransactions(ym)...)
 		}
 		p := ComputeForecast(dt("2026-11-20"), start, end, txs, s.EstimatedBalance, s.InitialBalanceDate(), nil,
-			s.Categories, dt("2026-11-20"), 0, 0)
+			s.Categories, "Stipendio", dt("2026-11-20"), 0, 0)
 		got := 0.0
 		if p.BalanceBeforeSalary != nil {
 			got = *p.BalanceBeforeSalary

@@ -205,6 +205,7 @@ export namespace app {
 	    first_run: boolean;
 	    version: string;
 	    language: string;
+	    reports: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Info(source);
@@ -217,6 +218,21 @@ export namespace app {
 	        this.first_run = source["first_run"];
 	        this.version = source["version"];
 	        this.language = source["language"];
+	        this.reports = source["reports"];
+	    }
+	}
+	export class ReportIn {
+	    description: string;
+	    technical: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReportIn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.description = source["description"];
+	        this.technical = source["technical"];
 	    }
 	}
 	export class SettingsIn {
@@ -299,6 +315,8 @@ export namespace app {
 	    note: string;
 	    category: string;
 	    error: string;
+	    suggestion: string;
+	    warning: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new MessageJSON(source);
@@ -314,6 +332,8 @@ export namespace app {
 	        this.note = source["note"];
 	        this.category = source["category"];
 	        this.error = source["error"];
+	        this.suggestion = source["suggestion"];
+	        this.warning = source["warning"];
 	    }
 	}
 	export class PreviewJSON {
@@ -323,6 +343,7 @@ export namespace app {
 	    invalid: MessageJSON[];
 	    already_present: number;
 	    fixed_costs: core.TransactionJSON[];
+	    anomalies: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PreviewJSON(source);
@@ -336,6 +357,7 @@ export namespace app {
 	        this.invalid = this.convertValues(source["invalid"], MessageJSON);
 	        this.already_present = source["already_present"];
 	        this.fixed_costs = this.convertValues(source["fixed_costs"], core.TransactionJSON);
+	        this.anomalies = source["anomalies"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

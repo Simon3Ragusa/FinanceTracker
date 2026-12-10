@@ -80,6 +80,7 @@ func init() {
 		"msg.bad_format":               {"formato atteso: Categoria, importo, note", "expected format: Category, amount, note"},
 		"msg.bad_amount":               {"importo non valido: '%s'", "invalid amount: '%s'"},
 		"msg.zero_amount":              {"importo zero", "zero amount"},
+		"msg.unusual_amount":           {"importo insolito: di solito circa %s", "unusual amount: usually about %s"},
 		"fc.ok":                        {"Al ritmo attuale arrivi allo stipendio con %s: obiettivo raggiunto con %s di margine.", "At the current pace you reach payday with %s: goal reached with %s to spare."},
 		"fc.tight_saving":              {" e metti da parte solo %s", " and you only put aside %s"},
 		"fc.tight_nothing":             {", ma senza mettere da parte nulla", ", but without putting anything aside"},

@@ -235,7 +235,7 @@ func (p *Forecast) OutcomeText() string {
 
 // ComputeForecast computes the forecast for [start, end). `txs`: all the transactions of the months from start to end.
 func ComputeForecast(today, start, end time.Time, txs []Transaction, balanceAt func(time.Time) (float64, bool),
-	balanceSince time.Time, costs []FixedCost, categories []Category, updatedTo time.Time,
+	balanceSince time.Time, costs []FixedCost, categories []Category, salaryCategory string, updatedTo time.Time,
 	goal, threshold float64) *Forecast {
 	if updatedTo.Before(start) {
 		updatedTo = start
@@ -247,10 +247,10 @@ func ComputeForecast(today, start, end time.Time, txs []Transaction, balanceAt f
 	before, okBefore := balanceAt(Day(start).Add(-time.Second))
 	if !okBefore && Day(start).Equal(Day(balanceSince)) {
 		// set up on payday: if the salary was recorded after the initial balance, the balance just
-		// before it is known
+		// before it is known (only the salary: a refund must not stand in for it)
 		var first *time.Time
 		for _, m := range txs {
-			if m.Type == Income && Day(m.Date).Equal(Day(start)) && m.Date.After(balanceSince) &&
+			if m.Type == Income && m.Category == salaryCategory && Day(m.Date).Equal(Day(start)) && m.Date.After(balanceSince) &&
 				(first == nil || m.Date.Before(*first)) {
 				first = &m.Date
 			}

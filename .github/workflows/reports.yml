@@ -1,0 +1,32 @@
+# Problem reports: the app sends them to the Telegram reports bot, this workflow turns them into issues.
+# Setup (once): create the bot with @BotFather; save its token as the secret TELEGRAM_REPORT_BOT_TOKEN and
+# its username as the variable REPORT_BOT (Settings → Secrets and variables → Actions). The release build
+# writes REPORT_BOT into the app; without it the "Report a problem" section stays hidden.
+name: Reports
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: reports
+  cancel-in-progress: false
+
+jobs:
+  issues:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Reports from Telegram to issues
+        env:
+          TELEGRAM_REPORT_BOT_TOKEN: ${{ secrets.TELEGRAM_REPORT_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/telegram_reports.py

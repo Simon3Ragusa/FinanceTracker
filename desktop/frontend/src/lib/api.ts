@@ -61,10 +61,10 @@ export async function loadData(): Promise<Data> {
   return structuredClone(snapshot) as unknown as Data
 }
 
-export interface Info { data_dir: string; statements_dir: string; first_run: boolean; version: string; language: string }
+export interface Info { data_dir: string; statements_dir: string; first_run: boolean; version: string; language: string; reports: boolean }
 export const info = (): Promise<Info> => inApp() ? call('Info')
   : Promise.resolve({ data_dir: '(preview)', statements_dir: '(preview)', first_run: new URLSearchParams(location.search).has('wizard'),
-    version: 'preview', language: new URLSearchParams(location.search).get('lang') ?? '' })
+    version: 'preview', language: new URLSearchParams(location.search).get('lang') ?? '', reports: true })
 export const setLanguage = (lang: string) => inApp() ? call<void>('SetLanguage', lang) : Promise.resolve()
 
 // ---- transactions
@@ -113,10 +113,11 @@ export const telegramLogOut = () => call<void>('TelegramLogOut')
 // ---- export
 export interface TelegramMessage {
   id: number; date: string; text: string; written_category: string; amount: number; note: string; category: string; error: string
+  suggestion: string; warning: string
 }
 export interface ExportPreview {
   from_start: boolean; valid: TelegramMessage[]; to_map: TelegramMessage[]; invalid: TelegramMessage[]
-  already_present: number; fixed_costs: Transaction[]
+  already_present: number; fixed_costs: Transaction[]; anomalies: number
 }
 export interface ExportResult { months: string[]; added: number; marked: number; warning: string }
 export const prepareExport = (fromStart: boolean) => call<ExportPreview>('PrepareExport', fromStart)
@@ -174,6 +175,12 @@ export const disconnectShortcut = () => call<void>('DisconnectShortcut')
 export interface AutomationsResult { when: string; sent: string[]; error: string }
 export const runAutomations = () => call<AutomationsResult | null>('RunAutomations')
 export const sendReport = (month: string) => call<void>('SendReport', month)
+
+// ---- problem reports (to the developer, through Telegram)
+export interface ReportIn { description: string; technical: boolean }
+export const reportPreview = (r: ReportIn) => inApp() ? call<string>('ReportPreview', r)
+  : Promise.resolve(`#FinanceTracker-report\n${r.description.trim()}${r.technical ? '\n---\nVersione preview · web · lingua it' : ''}`)
+export const reportProblem = (r: ReportIn) => call<void>('ReportProblem', r)
 export const openExcel = (month: string) => call<void>('OpenExcel', month)
 export const openStatementsDir = () => call<void>('OpenStatementsDir')
 export const openDataDir = () => call<void>('OpenDataDir')

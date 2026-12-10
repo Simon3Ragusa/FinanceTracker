@@ -27,6 +27,15 @@ func init() {
 		"app.no_statement":         {"l'estratto di questo mese non esiste ancora", "the statement of this month does not exist yet"},
 		"app.telegram_first":       {"collega prima Telegram (qui sopra): serve per preparare la chat del bot", "connect Telegram first (above): it is needed to prepare the bot's chat"},
 
+		// problem reports
+		"report.too_short":      {"descrivi il problema in almeno 10 caratteri", "describe the problem in at least 10 characters"},
+		"report.too_long":       {"la descrizione è troppo lunga (al massimo %d caratteri)", "the description is too long (at most %d characters)"},
+		"report.technical":      {"Versione %s · %s · lingua %s", "Version %s · %s · language %s"},
+		"report.off":            {"le segnalazioni non sono attive in questa versione", "reports are not active in this version"},
+		"report.telegram_first": {"collega prima Telegram (Impostazioni → Telegram): la segnalazione parte dal tuo account", "connect Telegram first (Settings → Telegram): the report is sent from your account"},
+		"report.wait":           {"hai appena inviato una segnalazione: riprova tra %d secondi", "you have just sent a report: try again in %d seconds"},
+		"report.bot_missing":    {"il bot delle segnalazioni @%s non esiste o non è un bot", "the reports bot @%s does not exist or is not a bot"},
+
 		// update
 		"upd.unsupported_os": {"aggiornamento automatico non disponibile su questo sistema", "automatic update not available on this system"},
 		"upd.offline":        {"non riesco a contattare GitHub (sei online?): %w", "cannot reach GitHub (are you online?): %w"},

@@ -460,6 +460,61 @@ type ExportPreview struct {
 	FixedCosts     []Transaction
 }
 
+// Anomalies: the messages to look at before saving (unknown category, not a transaction, odd amount).
+func (a *ExportPreview) Anomalies() int {
+	n := len(a.ToMap) + len(a.Invalid)
+	for _, p := range a.Valid {
+		if p.Warning != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Unusual-amount check: at least UsualMinSamples past amounts of the category and the new one at least
+// UnusualFactor times their median (and above UnusualMinAmount): typically a lost comma, 1250 for 12,50.
+const (
+	UsualMinSamples  = 5
+	UnusualFactor    = 10
+	UnusualMinAmount = 100
+)
+
+// usualAmounts: the amounts by category of the transactions written in the chat or by hand in the last
+// `months` statements (not fixed costs nor adjustments).
+func (s *Service) usualAmounts(months int) map[string][]float64 {
+	out := map[string][]float64{}
+	current := ymOf(s.Today())
+	n := 0
+	for _, ym := range s.AvailableMonths() {
+		if current.Before(ym) {
+			continue
+		}
+		if n++; n > months {
+			break
+		}
+		for _, m := range s.MonthTransactions(ym) {
+			if m.Source != SourceFixed && m.Source != SourceAdjustment && m.Amount > 0 {
+				out[m.Category] = append(out[m.Category], m.Amount)
+			}
+		}
+	}
+	return out
+}
+
+// unusual: (median of the past amounts, true) if `amount` stands far above them.
+func unusual(amount float64, past []float64) (float64, bool) {
+	if len(past) < UsualMinSamples {
+		return 0, false
+	}
+	v := slices.Clone(past)
+	slices.Sort(v)
+	med := v[len(v)/2]
+	if len(v)%2 == 0 {
+		med = (v[len(v)/2-1] + v[len(v)/2]) / 2
+	}
+	return Round2(med), amount >= UnusualMinAmount && amount >= UnusualFactor*med
+}
+
 func (a *ExportPreview) Empty() bool {
 	return len(a.Valid) == 0 && len(a.ToMap) == 0 && len(a.FixedCosts) == 0
 }
@@ -469,6 +524,45 @@ type ExportResult struct {
 	Added   int
 	Marked  int
 	Warning string // non-blocking problem
+}
+
+// MaxAnomalyLines: the anomalies listed in the chat after an export (the others are counted).
+const MaxAnomalyLines = 8
+
+func quoteMsg(text string) string {
+	r := []rune(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), MarkExported+MarkRejected)))
+	if len(r) > 50 {
+		return "«" + string(r[:49]) + "…»"
+	}
+	return "«" + string(r) + "»"
+}
+
+// anomalyLines: what the person who writes in the chat should know about the export: messages rejected,
+// categories not recognised (and where they ended up), unusual amounts saved.
+func anomalyLines(pv *ExportPreview, mapping map[int64]string) []string {
+	var out []string
+	for _, p := range pv.ToMap {
+		switch {
+		case mapping[p.MsgID] != "":
+			out = append(out, i18n.T("log.anomaly_mapped", quoteMsg(p.Text), p.WrittenCategory, mapping[p.MsgID]))
+		case p.Suggestion != "":
+			out = append(out, i18n.T("log.anomaly_unknown_hint", quoteMsg(p.Text), p.WrittenCategory, p.Suggestion))
+		default:
+			out = append(out, i18n.T("log.anomaly_unknown", quoteMsg(p.Text), p.WrittenCategory))
+		}
+	}
+	for _, p := range pv.Invalid {
+		out = append(out, i18n.T("log.anomaly_invalid", quoteMsg(p.Text), p.Error))
+	}
+	for _, p := range pv.Valid {
+		if p.Warning != "" {
+			out = append(out, i18n.T("log.anomaly_amount", quoteMsg(p.Text), p.Warning))
+		}
+	}
+	if len(out) > MaxAnomalyLines {
+		out = append(out[:MaxAnomalyLines], i18n.T("log.anomaly_more", len(out)-MaxAnomalyLines))
+	}
+	return out
 }
 
 func tgRef(id int64) string { return fmt.Sprintf("TG-%d", id) }
@@ -523,6 +617,7 @@ func (s *Service) PrepareExport(fromStart bool) (*ExportPreview, error) {
 			}
 		}
 	}
+	usual := s.usualAmounts(3)
 	for _, p := range parsed {
 		switch {
 		case known[tgRef(p.MsgID)]:
@@ -534,6 +629,9 @@ func (s *Service) PrepareExport(fromStart bool) (*ExportPreview, error) {
 		case p.Category == nil:
 			pv.ToMap = append(pv.ToMap, p)
 		default:
+			if med, ok := unusual(p.Amount, usual[p.Category.Name]); ok {
+				p.Warning = i18n.T("msg.unusual_amount", Euro(med, false))
+			}
 			pv.Valid = append(pv.Valid, p)
 		}
 	}
@@ -603,6 +701,9 @@ func (s *Service) ConfirmExport(pv *ExportPreview, mapping map[int64]string) (Ex
 		i18n.T("log.saved", len(marks)-rejected, rejected)}
 	if len(pv.FixedCosts) > 0 {
 		lines = append(lines, i18n.T("log.fixed", len(pv.FixedCosts)))
+	}
+	if an := anomalyLines(pv, mapping); len(an) > 0 {
+		lines = append(append(lines, "", i18n.T("log.anomalies")), an...)
 	}
 	s.Log(strings.Join(lines, "\n"))
 	return res, nil

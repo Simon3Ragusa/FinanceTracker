@@ -23,9 +23,10 @@ jobs:
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: go test ./app/... ./chat/... ./core/...   # the main package needs the built frontend
       - name: Build
+        env: { REPORT_BOT: "${{ vars.REPORT_BOT }}" }   # reports bot: see reports.yml
         run: |
           V="${GITHUB_REF_NAME#v}"
-          FLAGS="-s -w -X FinanceTracker/app.Version=$V"
+          FLAGS="-s -w -X FinanceTracker/app.Version=$V -X FinanceTracker/app.ReportBot=$REPORT_BOT"
           wails build -clean -trimpath -ldflags "$FLAGS"
           mkdir -p ../out
           cp build/bin/FinanceTracker.exe ../out/FinanceTracker-windows.exe
@@ -44,9 +45,10 @@ jobs:
         with: { node-version: 24 }
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - name: Build
+        env: { REPORT_BOT: "${{ vars.REPORT_BOT }}" }   # reports bot: see reports.yml
         run: |
           V="${GITHUB_REF_NAME#v}"
-          FLAGS="-s -w -X FinanceTracker/app.Version=$V"
+          FLAGS="-s -w -X FinanceTracker/app.Version=$V -X FinanceTracker/app.ReportBot=$REPORT_BOT"
           wails build -clean -trimpath -platform darwin/universal -ldflags "$FLAGS"
           # "ad hoc" signature (no Apple certificate): needed for the Mac to run the app
           codesign --force --deep --sign - build/bin/FinanceTracker.app
